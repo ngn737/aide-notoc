@@ -1,12 +1,15 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <link rel="apple-touch-icon" href="icon.jpg">
-  <meta name="apple-mobile-web-app-title" content="NOTOC">
-  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Aide à la lecture NOTOC</title>
+  <link rel="apple-touch-icon" href="icon.jpg" />
+  <link rel="icon" type="image/jpeg" href="icon.jpg" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="NOTOC" />
+  <meta name="theme-color" content="#f5f6f8" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -295,6 +298,9 @@
       <!-- Bandeau d'avertissements documentaires -->
       <div id="s2-warnings" class="hidden rounded-lg bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 space-y-1"></div>
 
+      <!-- Vérification automatique des incompatibilités (Tableau 3.2) -->
+      <div id="incompatibilities-panel" class="rounded-lg border p-3.5 text-xs space-y-2"></div>
+
       <!-- Légende -->
       <div class="flex flex-wrap items-center gap-3 text-xs pt-1 border-t border-[#e2e8f0]">
         <span class="text-slate-500 font-semibold">Légende :</span>
@@ -582,1300 +588,63 @@
     let currentNotoc = null;
     let currentAircraftType = null;
     let currentPositions = [];
+    let currentIncompatibilities = [];
     let activePosId = null;
-
-    function openDB() {
-      return new Promise((resolve) => {
-        try {
-          if (!window.indexedDB) {
-            resolve(null);
-            return;
-          }
-          const req = indexedDB.open(DB_NAME, 1);
-          req.onupgradeneeded = (e) => {
-            const database = e.target.result;
-            if (!database.objectStoreNames.contains(STORE_NAME)) {
-              database.createObjectStore(STORE_NAME, { keyPath: "id" });
-            }
-          };
-          req.onsuccess = (e) => {
-            db = e.target.result;
-            resolve(db);
-          };
-          req.onerror = () => resolve(null);
-        } catch {
-          resolve(null);
-        }
-      });
-    }
-
-    function dbGetAll() {
-      return new Promise((resolve) => {
-        if (!db) { resolve([]); return; }
-        try {
-          const tx = db.transaction(STORE_NAME, "readonly");
-          const req = tx.objectStore(STORE_NAME).getAll();
-          req.onsuccess = () => {
-            const list = req.result || [];
-            list.sort((a, b) => (b.date || 0) - (a.date || 0));
-            resolve(list);
-          };
-          req.onerror = () => resolve([]);
-        } catch {
-          resolve([]);
-        }
-      });
-    }
-
-    function dbPutSafe(doc) {
-      try {
-        if (!db) return;
-        const tx = db.transaction(STORE_NAME, "readwrite");
-        tx.objectStore(STORE_NAME).put(doc);
-      } catch {
-        // Silencieux : ne bloque jamais l'affichage en mémoire
-      }
-    }
-
-    function dbDeleteSafe(id) {
-      try {
-        if (!db) return;
-        const tx = db.transaction(STORE_NAME, "readwrite");
-        tx.objectStore(STORE_NAME).delete(id);
-      } catch {}
-    }
-
-    function dbClearSafe() {
-      try {
-        if (!db) return;
-        const tx = db.transaction(STORE_NAME, "readwrite");
-        tx.objectStore(STORE_NAME).clear();
-      } catch {}
-    }
-
-    // =========================================================================
-    // 3. NOTIFICATIONS, BANDEAU D'ERREUR & UTILITAIRES
-    // =========================================================================
-    function escapeHtml(str) {
-      return String(str || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    function showToast(message, type = "info") {
-      const container = document.getElementById("toast-container");
-      if (!container) return;
-      const styles = {
-        info: "bg-slate-900 text-white border-slate-700",
-        success: "bg-emerald-700 text-white border-emerald-600",
-        warning: "bg-amber-600 text-white border-amber-500",
-        error: "bg-red-700 text-white border-red-600"
-      };
-      const el = document.createElement("div");
-      el.className = `pointer-events-auto px-4 py-3 rounded-lg border shadow-lg text-xs sm:text-sm font-medium flex items-center justify-between gap-3 ${styles[type] || styles.info}`;
-      el.innerHTML = `<span>${escapeHtml(message)}</span><button type="button" onclick="this.parentElement.remove()" class="opacity-80 hover:opacity-100 font-bold">&times;</button>`;
-      container.appendChild(el);
-      setTimeout(() => { if (el.parentElement) el.remove(); }, 4500);
-    }
-
-    function showErrorBanner(title, detail) {
-      const banner = document.getElementById("analysis-error-banner");
-      const titleEl = document.getElementById("analysis-error-title");
-      const detailEl = document.getElementById("analysis-error-detail");
-      if (!banner) return;
-      titleEl.textContent = title || "Erreur lors de l'analyse Gemini";
-      detailEl.textContent = detail || "";
-      banner.classList.remove("hidden");
-    }
-
-    function hideErrorBanner() {
-      const banner = document.getElementById("analysis-error-banner");
-      if (banner) banner.classList.add("hidden");
-    }
-
-    function formatFileSize(bytes) {
-      if (!bytes || bytes < 1024) return `${bytes || 0} o`;
-      if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} Ko`;
-      return `${(bytes / (1024 * 1024)).toFixed(2)} Mo`;
-    }
-
-    function formatShortDate(ts) {
-      const d = new Date(ts || Date.now());
-      const dd = String(d.getDate()).padStart(2, "0");
-      const mm = String(d.getMonth() + 1).padStart(2, "0");
-      const yy = String(d.getFullYear()).slice(-2);
-      const hh = String(d.getHours()).padStart(2, "0");
-      const min = String(d.getMinutes()).padStart(2, "0");
-      return `${dd}/${mm}/${yy} ${hh}:${min}`;
-    }
-
-    // =========================================================================
-    // 4. IMPORTATION IMMÉDIATE DES DOCUMENTS & RENDU GALERIE
-    // =========================================================================
-    function handleImportedFiles(fileList, sourceLabel = "document") {
-      if (!fileList || fileList.length === 0) return;
-      const files = Array.from(fileList);
-
-      files.forEach((file) => {
-        const lowerName = (file.name || "").toLowerCase();
-        const isPdf = file.type === "application/pdf" || lowerName.endsWith(".pdf");
-        const isImage = (file.type && file.type.startsWith("image/")) || /\.(png|jpe?g|webp|gif|heic|heif)$/i.test(lowerName);
-
-        if (!isPdf && !isImage) {
-          showToast(`Format non pris en charge : ${file.name}`, "warning");
-          return;
-        }
-
-        const reader = new FileReader();
-        reader.onload = () => {
-          const dataUrl = String(reader.result || "");
-          const id = `doc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-          const doc = {
-            id,
-            name: file.name || (sourceLabel === "photo" ? `Photo_${Date.now()}.jpg` : "Document"),
-            mimeType: file.type || (isPdf ? "application/pdf" : "image/jpeg"),
-            size: file.size || 0,
-            date: Date.now(),
-            source: sourceLabel,
-            dataUrl
-          };
-
-          // 1. Mise à jour immédiate en mémoire
-          savedDocs.unshift(doc);
-          selectedIds.add(id);
-
-          // 2. Affichage immédiat de la galerie et du bouton Analyser
-          renderGallery();
-
-          // 3. Persistance IndexedDB asynchrone non bloquante
-          dbPutSafe(doc);
-        };
-        reader.onerror = () => {
-          showToast(`Impossible de lire le fichier : ${file.name}`, "error");
-        };
-        reader.readAsDataURL(file);
-      });
-    }
-
-    function renderGallery() {
-      const card = document.getElementById("saved-docs-card");
-      const grid = document.getElementById("saved-docs-grid");
-      const btnAnalyze = document.getElementById("btn-analyze-selection");
-      const btnToggleAll = document.getElementById("btn-toggle-all");
-
-      if (!savedDocs || savedDocs.length === 0) {
-        card.classList.add("hidden");
-        grid.innerHTML = "";
-        return;
-      }
-
-      card.classList.remove("hidden");
-
-      const selectedCount = savedDocs.filter(d => selectedIds.has(d.id)).length;
-      const allSelected = selectedCount === savedDocs.length;
-
-      btnToggleAll.textContent = allSelected ? "Tout désélectionner" : "Tout sélectionner";
-      btnAnalyze.textContent = `Analyser la sélection (${selectedCount})`;
-      btnAnalyze.disabled = selectedCount === 0;
-
-      grid.innerHTML = savedDocs.map(doc => {
-        const isSel = selectedIds.has(doc.id);
-        const isPdf = doc.mimeType === "application/pdf" || (doc.name || "").toLowerCase().endsWith(".pdf");
-        const safeName = escapeHtml(doc.name);
-        return `
-          <div onclick="toggleDocSelection('${doc.id}')" class="rounded-lg border overflow-hidden bg-white cursor-pointer transition-all ${isSel ? 'border-slate-900 ring-1 ring-slate-900' : 'border-[#e2e8f0] opacity-75 hover:opacity-100'}">
-            <div class="relative h-32 bg-slate-100 flex items-center justify-center overflow-hidden border-b border-[#e2e8f0]">
-              ${!isPdf && doc.dataUrl
-                ? `<img src="${doc.dataUrl}" alt="${safeName}" class="w-full h-full object-cover" />`
-                : `<div class="flex flex-col items-center justify-center text-slate-500">
-                     <svg class="w-8 h-8 text-red-600 mb-1" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                       <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
-                     </svg>
-                     <span class="text-[11px] font-mono font-bold text-slate-700">PDF</span>
-                   </div>`
-              }
-              <span class="absolute top-2 right-2 w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold border ${isSel ? 'bg-slate-900 text-white border-slate-900' : 'bg-white/90 text-transparent border-slate-400'}">
-                &#10003;
-              </span>
-            </div>
-            <div class="p-3 space-y-2">
-              <div>
-                <p class="text-xs font-bold text-slate-900 truncate" title="${safeName}">${safeName}</p>
-                <p class="text-[11px] text-slate-500 mt-0.5">${formatShortDate(doc.date)} &middot; ${formatFileSize(doc.size)} &middot; ${escapeHtml(doc.source || "document")}</p>
-              </div>
-              <button type="button" onclick="deleteSavedDoc('${doc.id}', event)" class="w-full py-1.5 rounded-md border border-[#e2e8f0] hover:border-red-200 hover:bg-red-50 text-[11px] font-semibold text-slate-600 hover:text-red-600 transition-colors flex items-center justify-center gap-1.5">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                </svg>
-                Supprimer
-              </button>
-            </div>
-          </div>
-        `;
-      }).join("");
-    }
-
-    function toggleDocSelection(id) {
-      if (selectedIds.has(id)) selectedIds.delete(id);
-      else selectedIds.add(id);
-      renderGallery();
-    }
-
-    function deleteSavedDoc(id, event) {
-      if (event) event.stopPropagation();
-      savedDocs = savedDocs.filter(d => d.id !== id);
-      selectedIds.delete(id);
-      renderGallery();
-      dbDeleteSafe(id);
-    }
-
-    function toggleSelectAllDocs() {
-      const allSelected = savedDocs.every(d => selectedIds.has(d.id));
-      if (allSelected) {
-        selectedIds.clear();
-      } else {
-        savedDocs.forEach(d => selectedIds.add(d.id));
-      }
-      renderGallery();
-    }
-
-    function clearAllSavedDocs() {
-      savedDocs = [];
-      selectedIds.clear();
-      hideErrorBanner();
-      renderGallery();
-      dbClearSafe();
-      showToast("Tous les documents enregistrés ont été supprimés.", "info");
-    }
-
-    // =========================================================================
-    // 5. GESTION DE LA CLÉ API GEMINI (LOCALSTORAGE UNIQUEMENT)
-    // =========================================================================
-    const LS_API_KEY = "notoc_gemini_key";
-    const LS_MODEL_KEY = "notoc_gemini_model";
-    const LS_CUSTOM_MODEL_KEY = "notoc_gemini_custom_model";
-    const DEFAULT_MODEL = "gemini-3.5-flash-lite";
-    const KNOWN_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash"];
-
-    function getStoredApiKey() {
-      try {
-        return (localStorage.getItem(LS_API_KEY) || localStorage.getItem("notoc_gemini_api_key") || "").trim();
-      } catch {
-        return "";
-      }
-    }
-
-    function getStoredCustomModel() {
-      try { return (localStorage.getItem(LS_CUSTOM_MODEL_KEY) || "").trim(); } catch { return ""; }
-    }
-
-    function getStoredModel() {
-      const custom = getStoredCustomModel();
-      if (custom) return custom;
-      try {
-        const m = localStorage.getItem(LS_MODEL_KEY);
-        return KNOWN_MODELS.includes(m) ? m : DEFAULT_MODEL;
-      } catch {
-        return DEFAULT_MODEL;
-      }
-    }
-
-    function updateApiKeyIndicators() {
-      const hasKey = Boolean(getStoredApiKey());
-      document.querySelectorAll(".api-status-dot").forEach(dot => {
-        dot.classList.toggle("bg-emerald-500", hasKey);
-        dot.classList.toggle("bg-orange-500", !hasKey);
-      });
-      const modalDot = document.getElementById("modal-key-dot");
-      if (modalDot) {
-        modalDot.classList.toggle("bg-emerald-500", hasKey);
-        modalDot.classList.toggle("bg-orange-500", !hasKey);
-      }
-    }
-
-    function openApiKeyModal(showMissingNotice = false) {
-      const modal = document.getElementById("api-key-modal");
-      const input = document.getElementById("api-key-input");
-      const select = document.getElementById("api-model-select");
-      const customInput = document.getElementById("api-custom-model-input");
-      const notice = document.getElementById("api-modal-notice");
-
-      input.value = getStoredApiKey();
-      input.type = "password";
-      document.getElementById("btn-toggle-key-vis").textContent = "Afficher";
-
-      const savedSelect = (() => { try { return localStorage.getItem(LS_MODEL_KEY); } catch { return null; } })();
-      select.value = KNOWN_MODELS.includes(savedSelect) ? savedSelect : DEFAULT_MODEL;
-      customInput.value = getStoredCustomModel();
-
-      notice.classList.toggle("hidden", !showMissingNotice);
-      updateApiKeyIndicators();
-      modal.classList.remove("hidden");
-      setTimeout(() => input.focus(), 50);
-    }
-
-    function closeApiKeyModal() {
-      document.getElementById("api-key-modal").classList.add("hidden");
-    }
-
-    function toggleApiKeyVisibility() {
-      const input = document.getElementById("api-key-input");
-      const btn = document.getElementById("btn-toggle-key-vis");
-      if (input.type === "password") {
-        input.type = "text";
-        btn.textContent = "Masquer";
-      } else {
-        input.type = "password";
-        btn.textContent = "Afficher";
-      }
-    }
-
-    function saveApiKey() {
-      const key = document.getElementById("api-key-input").value.trim();
-      const model = document.getElementById("api-model-select").value;
-      const customModel = document.getElementById("api-custom-model-input").value.trim();
-      if (!key) {
-        showToast("Veuillez saisir une clé API Gemini.", "warning");
-        return;
-      }
-      try {
-        localStorage.setItem(LS_API_KEY, key);
-        localStorage.setItem(LS_MODEL_KEY, model);
-        if (customModel) localStorage.setItem(LS_CUSTOM_MODEL_KEY, customModel);
-        else localStorage.removeItem(LS_CUSTOM_MODEL_KEY);
-      } catch {
-        showToast("Impossible d'enregistrer dans localStorage sur ce navigateur.", "error");
-        return;
-      }
-      updateApiKeyIndicators();
-      closeApiKeyModal();
-      hideErrorBanner();
-      showToast(`Clé API enregistrée (modèle : ${customModel || model}).`, "success");
-    }
-
-    function deleteApiKey() {
-      try {
-        localStorage.removeItem(LS_API_KEY);
-        localStorage.removeItem("notoc_gemini_api_key");
-      } catch {}
-      document.getElementById("api-key-input").value = "";
-      updateApiKeyIndicators();
-      closeApiKeyModal();
-      showToast("Clé API supprimée du navigateur.", "info");
-    }
-
-    // =========================================================================
-    // 6. ANALYSE MULTIMODALE GEMINI PAGE PAR PAGE + COMPRESSION + RETRY + FUSION
-    // =========================================================================
-    const NOTOC_SCHEMA = {
-      type: "OBJECT",
-      required: ["header", "dangerous_goods", "other_special_load", "si", "total_ti", "dgsl_settings", "ovp", "warnings"],
-      properties: {
-        header: {
-          type: "OBJECT",
-          required: ["station", "flight", "date", "registration", "edition", "raw_header_aircraft"],
-          properties: {
-            station: { type: "STRING" },
-            flight: { type: "STRING" },
-            date: { type: "STRING" },
-            registration: { type: "STRING" },
-            edition: { type: "STRING" },
-            raw_header_aircraft: { type: "STRING" }
-          }
-        },
-        dangerous_goods: {
-          type: "ARRAY",
-          items: {
-            type: "OBJECT",
-            required: ["no", "to", "pos", "imp", "pcs", "qty_ti", "un_id", "cls", "pck", "sub_risk", "drill_code", "cao", "awb", "description", "truncated"],
-            properties: {
-              no: { type: "STRING" },
-              to: { type: "STRING" },
-              pos: { type: "STRING" },
-              imp: { type: "STRING" },
-              pcs: { type: "STRING" },
-              qty_ti: { type: "STRING" },
-              un_id: { type: "STRING" },
-              cls: { type: "STRING" },
-              pck: { type: "STRING" },
-              sub_risk: { type: "STRING" },
-              drill_code: { type: "STRING" },
-              cao: { type: "STRING" },
-              awb: { type: "STRING" },
-              description: { type: "STRING" },
-              truncated: { type: "BOOLEAN" }
-            }
-          }
-        },
-        other_special_load: {
-          type: "ARRAY",
-          items: {
-            type: "OBJECT",
-            required: ["no", "to", "pos", "imp", "pcs", "qty", "contents", "truncated"],
-            properties: {
-              no: { type: "STRING" },
-              to: { type: "STRING" },
-              pos: { type: "STRING" },
-              imp: { type: "STRING" },
-              pcs: { type: "STRING" },
-              qty: { type: "STRING" },
-              contents: { type: "STRING" },
-              truncated: { type: "BOOLEAN" }
-            }
-          }
-        },
-        si: { type: "ARRAY", items: { type: "STRING" } },
-        total_ti: { type: "STRING" },
-        dgsl_settings: {
-          type: "ARRAY",
-          items: {
-            type: "OBJECT",
-            required: ["pos", "code", "temp", "raw"],
-            properties: {
-              pos: { type: "STRING" },
-              code: { type: "STRING" },
-              temp: { type: "STRING" },
-              raw: { type: "STRING" }
-            }
-          }
-        },
-        ovp: { type: "ARRAY", items: { type: "STRING" } },
-        warnings: { type: "ARRAY", items: { type: "STRING" } }
-      }
-    };
-
-    // Compression image sur canvas (max 1800px, JPEG 0.85) ; PDF envoyé tel quel en base64
-    function prepareDocumentForGemini(doc) {
-      return new Promise((resolve) => {
-        const rawBase64 = String(doc.dataUrl || "").split(",")[1] || "";
-        const isPdf = doc.mimeType === "application/pdf" || (doc.name || "").toLowerCase().endsWith(".pdf");
-        if (isPdf || !doc.dataUrl) {
-          resolve({ mimeType: "application/pdf", data: rawBase64 });
-          return;
-        }
-        const img = new Image();
-        img.onload = () => {
-          try {
-            const maxDim = 1800;
-            let w = img.naturalWidth || img.width;
-            let h = img.naturalHeight || img.height;
-            if (w > maxDim || h > maxDim) {
-              const ratio = Math.min(maxDim / w, maxDim / h);
-              w = Math.round(w * ratio);
-              h = Math.round(h * ratio);
-            }
-            const canvas = document.createElement("canvas");
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext("2d");
-            ctx.fillStyle = "#ffffff";
-            ctx.fillRect(0, 0, w, h);
-            ctx.drawImage(img, 0, 0, w, h);
-            const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.85);
-            resolve({ mimeType: "image/jpeg", data: jpegDataUrl.split(",")[1] || rawBase64 });
-          } catch {
-            resolve({ mimeType: doc.mimeType || "image/jpeg", data: rawBase64 });
-          }
-        };
-        img.onerror = () => resolve({ mimeType: doc.mimeType || "image/jpeg", data: rawBase64 });
-        img.src = doc.dataUrl;
-      });
-    }
-
-    function updateProgress(text, percent) {
-      const textEl = document.getElementById("analysis-loading-text");
-      const barEl = document.getElementById("analysis-progress-bar");
-      if (textEl) textEl.textContent = text;
-      if (barEl && typeof percent === "number") {
-        barEl.style.width = `${Math.min(100, Math.max(0, percent))}%`;
-      }
-    }
-
-    async function callGeminiPageWithRetry(docPart, pageIndex, totalPages, model, apiKey) {
-      const systemPrompt = `Tu es un transcripteur strict de NOTOC aéronautique.
-Règles impératives :
-1. Transcris ligne par ligne TOUTES les informations visibles sur cette page, SANS RIEN DEVINER NI COMPLÉTER.
-2. NE COLLE JAMAIS tout le texte de la NOTOC dans header.station. Remplis chaque champ séparément :
-   - header.station : escale uniquement (ex: CDG, ORD)
-   - header.flight : numéro de vol (ex: AF6734)
-   - header.date : date (ex: 01DEC)
-   - header.registration : immatriculation avion (ex: FGUOC, F-GSPN)
-   - header.edition : édition (ex: EDNO 02)
-   - header.raw_header_aircraft : type avion mentionné dans un bandeau s'il y en a un (ex: B777-200)
-3. Extrais CHAQUE ligne de DANGEROUS GOODS dans dangerous_goods (no, to, pos, imp, pcs, qty_ti, un_id, cls, pck, sub_risk, drill_code, cao, awb, description, truncated).
-4. Extrais CHAQUE ligne de OTHER SPECIAL LOAD dans other_special_load (no, to, pos, imp, pcs, qty, contents, truncated).
-5. Extrais si, total_ti, dgsl_settings ({ pos, code, temp, raw }) et ovp.
-6. Si une ligne est coupée ou partiellement illisible en haut ou en bas de l'image, mets truncated=true sans rien inventer et signale-le dans warnings.`;
-
-      const payload = {
-        contents: [{
-          role: "user",
-          parts: [
-            { text: `Transcris intégralement ce document (${pageIndex + 1}/${totalPages}) de NOTOC au format JSON strict selon le schéma.` },
-            { inlineData: { mimeType: docPart.mimeType, data: docPart.data } }
-          ]
-        }],
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0,
-          maxOutputTokens: 8192,
-          responseSchema: NOTOC_SCHEMA
-        }
-      };
-
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const retryDelays = [3000, 6000];
-
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const resp = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-
-        let data = null;
-        try { data = await resp.json(); } catch {}
-
-        if (resp.ok) {
-          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (!text) throw new Error(`Réponse vide sur le document ${pageIndex + 1}`);
-          return JSON.parse(text);
-        }
-
-        if ((resp.status === 503 || resp.status === 429) && attempt < 2) {
-          const waitMs = retryDelays[attempt];
-          updateProgress(`Document ${pageIndex + 1} / ${totalPages} — Serveur occupé (${resp.status}), nouvelle tentative dans ${waitMs / 1000}s...`);
-          await new Promise(r => setTimeout(r, waitMs));
-          updateProgress(`Analyse du document ${pageIndex + 1} / ${totalPages} (tentative ${attempt + 2}/3)...`);
-          continue;
-        }
-
-        const apiMsg = data?.error?.message || resp.statusText || "Erreur inconnue";
-        const apiStatus = data?.error?.status ? ` (${data.error.status})` : "";
-        const err = new Error(apiMsg);
-        err.httpCode = resp.status;
-        err.apiStatus = apiStatus;
-        throw err;
-      }
-    }
-
-    // Fallback intelligent : recherche d'immatriculation dans tout le texte extrait si header.registration est vide
-    function findRegistrationInNotoc(merged) {
-      if (merged.header.registration && merged.header.registration.trim()) {
-        return merged.header.registration.trim().toUpperCase();
-      }
-      const haystack = JSON.stringify(merged || {});
-      const patterns = [
-        /\b(F-?GUO[A-Z])\b/i,
-        /\b(F-?GSP[A-Z])\b/i,
-        /\b(F-?GSQ[A-Z])\b/i,
-        /\b(F-?GZN[A-Z])\b/i,
-        /\b(F-?HR[A-Z]{2})\b/i,
-        /\b(F-?HT[A-Z]{2})\b/i,
-        /\b(F-?HU[A-Z]{2})\b/i,
-        /\b(F-?[A-Z]{4})\b/i
-      ];
-      for (const rx of patterns) {
-        const m = haystack.match(rx);
-        if (m) return m[1].toUpperCase();
-      }
-      return "";
-    }
-
-    function mergeNotocPages(pageResults) {
-      const merged = {
-        header: { station: "", flight: "", date: "", registration: "", edition: "", raw_header_aircraft: "" },
-        dangerous_goods: [],
-        other_special_load: [],
-        si: [],
-        total_ti: "",
-        dgsl_settings: [],
-        ovp: [],
-        warnings: []
-      };
-
-      const dgMap = new Map();
-      const oslMap = new Map();
-      const siSet = new Set();
-      const dgslMap = new Map();
-      const ovpSet = new Set();
-      const warnSet = new Set();
-
-      const scoreObj = (obj) => Object.values(obj || {}).filter(v => typeof v === "string" && v.trim() !== "").length;
-
-      pageResults.forEach((p) => {
-        if (!p) return;
-        const h = p.header || {};
-        ["station", "flight", "date", "registration", "edition", "raw_header_aircraft"].forEach(k => {
-          if (!merged.header[k] && h[k] && String(h[k]).trim()) {
-            merged.header[k] = String(h[k]).trim();
-          }
-        });
-
-        if (!merged.total_ti && p.total_ti && String(p.total_ti).trim()) {
-          merged.total_ti = String(p.total_ti).trim();
-        }
-
-        (p.dangerous_goods || []).forEach((item, idx) => {
-          const noClean = String(item.no || "").trim();
-          const posClean = String(item.pos || "").trim().toUpperCase();
-          const refClean = String(item.awb || item.un_id || "").trim().toUpperCase();
-          const key = noClean ? `${noClean}|${posClean}|${refClean}` : `dg_${dgMap.size}_${idx}`;
-          // Déduplication également si même numéro d'item présent sur deux pages
-          let matchKey = key;
-          if (noClean) {
-            for (const existingKey of dgMap.keys()) {
-              if (existingKey.startsWith(`${noClean}|`)) {
-                matchKey = existingKey;
-                break;
-              }
-            }
-          }
-          const existing = dgMap.get(matchKey);
-          if (!existing) {
-            dgMap.set(matchKey, item);
-          } else if (existing.truncated && !item.truncated) {
-            dgMap.set(matchKey, item);
-          } else if (existing.truncated === item.truncated && scoreObj(item) > scoreObj(existing)) {
-            dgMap.set(matchKey, item);
-          }
-        });
-
-        (p.other_special_load || []).forEach((item, idx) => {
-          const noClean = String(item.no || "").trim();
-          const posClean = String(item.pos || "").trim().toUpperCase();
-          const key = noClean ? `${noClean}|${posClean}` : `osl_${oslMap.size}_${idx}`;
-          let matchKey = key;
-          if (noClean) {
-            for (const existingKey of oslMap.keys()) {
-              if (existingKey.startsWith(`${noClean}|`)) {
-                matchKey = existingKey;
-                break;
-              }
-            }
-          }
-          const existing = oslMap.get(matchKey);
-          if (!existing) {
-            oslMap.set(matchKey, item);
-          } else if (existing.truncated && !item.truncated) {
-            oslMap.set(matchKey, item);
-          } else if (existing.truncated === item.truncated && scoreObj(item) > scoreObj(existing)) {
-            oslMap.set(matchKey, item);
-          }
-        });
-
-        (p.si || []).forEach(s => { if (s && String(s).trim()) siSet.add(String(s).trim()); });
-
-        (p.dgsl_settings || []).forEach(d => {
-          if (!d) return;
-          const raw = (d.raw || `${d.pos || ""} / ${d.code || ""} / ${d.temp || ""}`).trim();
-          const pos = String(d.pos || raw.split("/")[0] || "").trim().toUpperCase();
-          if (raw) {
-            dgslMap.set(`${pos}|${raw}`, { pos, code: d.code || "", temp: d.temp || "", raw });
-          }
-        });
-
-        (p.ovp || []).forEach(s => { if (s && String(s).trim()) ovpSet.add(String(s).trim()); });
-        (p.warnings || []).forEach(s => { if (s && String(s).trim()) warnSet.add(String(s).trim()); });
-      });
-
-      merged.header.registration = findRegistrationInNotoc(merged);
-
-      const sortByNo = (a, b) => {
-        const na = parseInt(a.no, 10);
-        const nb = parseInt(b.no, 10);
-        if (!isNaN(na) && !isNaN(nb)) return na - nb;
-        return String(a.no || "").localeCompare(String(b.no || ""));
-      };
-
-      merged.dangerous_goods = Array.from(dgMap.values()).sort(sortByNo);
-      merged.other_special_load = Array.from(oslMap.values()).sort(sortByNo);
-      merged.si = Array.from(siSet);
-      merged.dgsl_settings = Array.from(dgslMap.values());
-      merged.ovp = Array.from(ovpSet);
-      merged.warnings = Array.from(warnSet);
-
-      return merged;
-    }
-
-    async function analyzeSelectedDocuments() {
-      const selected = savedDocs.filter(d => selectedIds.has(d.id));
-      if (selected.length === 0) {
-        showToast("Sélectionnez au moins un document à analyser.", "warning");
-        return;
-      }
-
-      const apiKey = getStoredApiKey();
-      if (!apiKey) {
-        openApiKeyModal(true);
-        return;
-      }
-
-      const model = getStoredModel();
-      const loadingEl = document.getElementById("analysis-loading");
-      const btn = document.getElementById("btn-analyze-selection");
-      hideErrorBanner();
-      loadingEl.classList.remove("hidden");
-      btn.disabled = true;
-
-      try {
-        const pageResults = [];
-        for (let i = 0; i < selected.length; i++) {
-          const pct = Math.round((i / selected.length) * 100);
-          updateProgress(`Analyse du document ${i + 1} / ${selected.length}...`, pct);
-          const prepared = await prepareDocumentForGemini(selected[i]);
-          const pageData = await callGeminiPageWithRetry(prepared, i, selected.length, model, apiKey);
-          pageResults.push(pageData);
-        }
-
-        updateProgress("Fusion et déduplication des pages...", 100);
-        const merged = mergeNotocPages(pageResults);
-        openAnalysisStep(merged);
-      } catch (err) {
-        const title = err.httpCode
-          ? `Erreur API Gemini — HTTP ${err.httpCode}${err.apiStatus || ""}`
-          : "Erreur lors de l'analyse Gemini";
-        let hint = "";
-        if (err.httpCode === 400 || err.httpCode === 403) hint = " — Vérifiez que votre clé API Gemini est valide et activée.";
-        else if (err.httpCode === 404) hint = " — Modèle introuvable : changez de modèle dans Clé API.";
-        showErrorBanner(title, `${err?.message || String(err)}${hint}`);
-      } finally {
-        loadingEl.classList.add("hidden");
-        btn.disabled = false;
-      }
-    }
-
-    // =========================================================================
-    // 7. DÉTECTION TYPE AVION & NAVIGATION ÉTAPE 1 / ÉTAPE 2
-    // =========================================================================
-    function detectAircraftType(registration, notocData) {
-      const reg = String(registration || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-      if (reg.startsWith("FHR")) return "B787-9";
-      if (reg.startsWith("FHT") || reg.startsWith("FHU")) return "A350-900";
-      if (reg.startsWith("FGSP")) return "B777-200";
-      if (reg.startsWith("FGSQ") || reg.startsWith("FGZN")) return "B777-300";
-      if (reg.startsWith("FGUO")) return "B777F";
-
-      // Indice secondaire : positions pont principal en lettres (A-T) -> B777F
-      const allPos = [
-        ...(notocData?.dangerous_goods || []).map(i => i.pos),
-        ...(notocData?.other_special_load || []).map(i => i.pos)
-      ];
-      if (allPos.some(p => /^[A-T]([LR])?$/i.test(String(p || "").trim()))) {
-        return "B777F";
-      }
-      return null;
-    }
-
-    function goBackToDocuments() {
-      document.getElementById("step-2").classList.add("hidden");
-      document.getElementById("step-1").classList.remove("hidden");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-
-    function openAnalysisStep(notocData) {
-      currentNotoc = notocData;
-      document.getElementById("step-1").classList.add("hidden");
-      document.getElementById("step-2").classList.remove("hidden");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-
-      const h = notocData.header || {};
-      document.getElementById("s2-flight").textContent = h.flight || "VOL --";
-      document.getElementById("s2-station").textContent = h.station || "--";
-      document.getElementById("s2-date").textContent = h.date || "--";
-      document.getElementById("s2-reg").textContent = h.registration || "--";
-      document.getElementById("s2-edno").textContent = h.edition || "--";
-      document.getElementById("s2-total-ti").textContent = notocData.total_ti || "--";
-
-      const warnBox = document.getElementById("s2-warnings");
-      const warnings = notocData.warnings || [];
-      if (warnings.length > 0) {
-        warnBox.classList.remove("hidden");
-        warnBox.innerHTML = warnings.map(w => `<div>• ${escapeHtml(w)}</div>`).join("");
-      } else {
-        warnBox.classList.add("hidden");
-      }
-
-      renderFullNotocTable();
-
-      const detected = detectAircraftType(h.registration, notocData);
-      const doubtBanner = document.getElementById("aircraft-doubt-banner");
-      const mainGrid = document.getElementById("analysis-main-grid");
-
-      if (detected) {
-        doubtBanner.classList.add("hidden");
-        mainGrid.classList.remove("hidden");
-        currentAircraftType = detected;
-        document.getElementById("aircraft-type-select").value = detected;
-        buildPositionsAndRender();
-      } else {
-        currentAircraftType = null;
-        doubtBanner.classList.remove("hidden");
-        mainGrid.classList.add("hidden");
-      }
-    }
-
-    function confirmAircraftType(type) {
-      currentAircraftType = type;
-      document.getElementById("aircraft-type-select").value = type;
-      document.getElementById("aircraft-doubt-banner").classList.add("hidden");
-      document.getElementById("analysis-main-grid").classList.remove("hidden");
-      buildPositionsAndRender();
-    }
-
-    function onManualAircraftChange(type) {
-      confirmAircraftType(type);
-    }
-
-    // =========================================================================
-    // 8. POSITIONS, PROFILS SVG (5 TYPES AVIONS) & FICHES MANEX A
-    // =========================================================================
-    function buildPositionsAndRender() {
-      const dgList = currentNotoc.dangerous_goods || [];
-      const oslList = currentNotoc.other_special_load || [];
-      const dgslList = currentNotoc.dgsl_settings || [];
-
-      const posMap = new Map();
-      const ensurePos = (id) => {
-        const key = String(id || "").trim().toUpperCase();
-        if (!key) return null;
-        if (!posMap.has(key)) posMap.set(key, { id: key, dg: [], osl: [], dgsl: [] });
-        return posMap.get(key);
-      };
-
-      dgList.forEach(item => { const p = ensurePos(item.pos); if (p) p.dg.push(item); });
-      oslList.forEach(item => { const p = ensurePos(item.pos); if (p) p.osl.push(item); });
-      dgslList.forEach(entry => {
-        const posToken = typeof entry === "string"
-          ? String(entry).split("/")[0].trim().toUpperCase()
-          : String(entry.pos || "").trim().toUpperCase();
-        const rawText = typeof entry === "string" ? entry : (entry.raw || `${entry.pos} / ${entry.code} / ${entry.temp}`);
-        const p = ensurePos(posToken);
-        if (p && rawText) p.dgsl.push(rawText);
-      });
-
-      currentPositions = Array.from(posMap.values()).map(p => ({
-        ...p,
-        kind: p.dg.length > 0 ? "dg" : (p.osl.length > 0 ? "osl" : "dgsl")
-      }));
-
+// ... existing code ... -->
       const order = { dg: 0, osl: 1, dgsl: 2 };
       currentPositions.sort((a, b) => order[a.kind] - order[b.kind] || a.id.localeCompare(b.id));
+
+      currentIncompatibilities = computeIncompatibilities(currentNotoc, currentAircraftType);
+      renderIncompatibilitiesPanel();
 
       document.getElementById("svg-section-title").textContent = `Profil de côté — ${currentAircraftType}`;
       renderAircraftSVG();
       renderQuickPosButtons();
-
-      if (currentPositions.length > 0) {
-        selectPosition(currentPositions[0].id);
-      } else {
-        document.getElementById("drawer-pos-badge").textContent = "--";
-        document.getElementById("drawer-type-label").textContent = "Aucune position détectée";
-        document.getElementById("drawer-location").textContent = "--";
-        document.getElementById("drawer-body").innerHTML = `<p class="text-slate-500">Aucune position chargée n'a été trouvée dans cette NOTOC.</p>`;
-      }
-    }
-
-    function computePositionCoords(posId, aircraftType, geom) {
-      const clean = posId.toUpperCase();
-      if (aircraftType === "B777F" && /^[A-T]/.test(clean)) {
-        const idx = "ABCDEFGHIJKLMNOPQRST".indexOf(clean.charAt(0));
-        const x = geom.mdStart + idx * geom.mdStep;
-        const isRight = clean.endsWith("R");
-        return {
-          deck: "main",
-          x,
-          y: isRight ? 226 : 216,
-          desc: `Pont principal cargo — Rangée ${clean.charAt(0)}${clean.endsWith("L") ? ", côté Gauche (L)" : clean.endsWith("R") ? ", côté Droite (R)" : ""}`
-        };
-      }
-
-      const m = clean.match(/^([1-5])(\d)?([LRP])?/);
-      if (m) {
-        const comp = parseInt(m[1], 10);
-        const row = m[2] ? parseInt(m[2], 10) : 1;
-        const side = m[3] || "";
-        const cBox = geom.holds[comp];
-        const frac = Math.min(0.85, Math.max(0.15, (row - 0.5) / 4));
-        const x = cBox.x + cBox.w * frac;
-        const y = side === "R" ? 268 : 258;
-        const holdName = comp <= 2 ? "Soute avant" : (comp <= 4 ? "Soute arrière" : "Soute vrac");
-        const sideLabel = side === "L" ? ", côté Gauche (L)" : side === "R" ? ", côté Droite (R)" : side ? ` (${side})` : "";
-        return {
-          deck: "lower",
-          x,
-          y,
-          desc: `${holdName} — Compartiment ${comp}, rangée ${row}${sideLabel}`
-        };
-      }
-
-      return { deck: "lower", x: geom.holds[1].x + 20, y: 262, desc: `Position ${posId}` };
-    }
-
-    function renderAircraftSVG() {
-      const svg = document.getElementById("aircraft-svg");
-      const t = currentAircraftType;
-
-      const specs = {
-        "B777F":    { noseX: 54, tailX: 1068, engineR: 23, engineW: 78, paxWindows: false, holds: { 1:{x:168,w:128}, 2:{x:299,w:128}, wing:{x:432,w:126}, 3:{x:563,w:118}, 4:{x:684,w:118}, 5:{x:805,w:70} }, mdStart: 182, mdStep: 34.5 },
-        "B777-200": { noseX: 82, tailX: 1040, engineR: 23, engineW: 78, paxWindows: true,  holds: { 1:{x:196,w:116}, 2:{x:315,w:116}, wing:{x:436,w:122}, 3:{x:563,w:110}, 4:{x:676,w:110}, 5:{x:789,w:66} }, mdStart: 200, mdStep: 32 },
-        "B777-300": { noseX: 44, tailX: 1086, engineR: 24, engineW: 80, paxWindows: true,  holds: { 1:{x:154,w:136}, 2:{x:293,w:136}, wing:{x:434,w:128}, 3:{x:567,w:128}, 4:{x:698,w:128}, 5:{x:829,w:72} }, mdStart: 170, mdStep: 35 },
-        "B787-9":   { noseX: 74, tailX: 1046, engineR: 18, engineW: 68, paxWindows: true,  holds: { 1:{x:188,w:118}, 2:{x:309,w:118}, wing:{x:432,w:120}, 3:{x:557,w:114}, 4:{x:674,w:114}, 5:{x:791,w:66} }, mdStart: 195, mdStep: 32 },
-        "A350-900": { noseX: 64, tailX: 1058, engineR: 19, engineW: 70, paxWindows: true,  holds: { 1:{x:178,w:124}, 2:{x:305,w:124}, wing:{x:434,w:122}, 3:{x:561,w:118}, 4:{x:682,w:118}, 5:{x:803,w:68} }, mdStart: 186, mdStep: 33 }
-      };
-      const g = specs[t] || specs["B777F"];
-
-      let cabinHtml = "";
-      if (g.paxWindows) {
-        const startX = g.noseX + 108;
-        const endX = g.tailX - 200;
-        const doorXs = t === "B777-300"
-          ? [startX - 20, startX + 160, startX + 365, startX + 560, endX + 18]
-          : [startX - 20, startX + 175, startX + 430, endX + 15];
-        doorXs.forEach(dx => {
-          cabinHtml += `<rect x="${dx}" y="203" width="13" height="29" rx="3" fill="#e2e8f0" stroke="#64748b" stroke-width="1" />`;
-        });
-        for (let wx = startX; wx < endX; wx += 14) {
-          if (doorXs.some(dx => Math.abs(wx - dx) < 16)) continue;
-          cabinHtml += `<rect x="${wx}" y="209" width="5.5" height="8" rx="2.5" fill="#94a3b8" fill-opacity="0.55" />`;
-        }
-      } else {
-        cabinHtml += `
-          <rect x="164" y="194" width="700" height="44" rx="4" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.1" />
-          <text x="172" y="205" fill="#475569" font-size="8.5" font-family="JetBrains Mono" font-weight="700">PONT PRINCIPAL CARGO (A &rarr; T • L/R)</text>
-          <rect x="652" y="191" width="96" height="48" rx="3" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="5 3" />
-          <text x="700" y="183" text-anchor="middle" fill="#2563eb" font-size="8" font-family="JetBrains Mono" font-weight="700">PORTE CARGO AR. GAUCHE</text>
-        `;
-        "ABCDEFGHIJKLMNOPQRST".split("").forEach((ltr, idx) => {
-          const lx = g.mdStart + idx * g.mdStep;
-          cabinHtml += `<line x1="${lx - g.mdStep / 2}" y1="210" x2="${lx - g.mdStep / 2}" y2="238" stroke="#cbd5e1" stroke-width="0.9" />`;
-          cabinHtml += `<text x="${lx}" y="234" text-anchor="middle" fill="#64748b" font-size="8.5" font-family="JetBrains Mono">${ltr}</text>`;
-        });
-        cabinHtml += `<rect x="136" y="206" width="13" height="27" rx="3" fill="#e2e8f0" stroke="#64748b" stroke-width="1.1" />`;
-      }
-
-      const mainTags = [];
-      const lowerTags = [];
-      currentPositions.forEach(p => {
-        const c = computePositionCoords(p.id, t, g);
-        p._coords = c;
-        if (c.deck === "main") mainTags.push(p);
-        else lowerTags.push(p);
-      });
-
-      mainTags.sort((a, b) => a._coords.x - b._coords.x);
-      lowerTags.sort((a, b) => a._coords.x - b._coords.x);
-
-      const mainLevels = [132, 92, 52];
-      mainTags.forEach((p, idx) => { p._lx = p._coords.x; p._ly = mainLevels[idx % mainLevels.length]; });
-
-      const lowerLevels = [340, 376, 408];
-      lowerTags.forEach((p, idx) => { p._lx = p._coords.x; p._ly = lowerLevels[idx % lowerLevels.length]; });
-
-      let leadersHtml = "";
-      let markersHtml = "";
-      let labelsHtml = "";
-
-      currentPositions.forEach(p => {
-        const isDg = p.kind === "dg";
-        const isOsl = p.kind === "osl";
-        const stroke = isDg ? "#dc2626" : "#ea580c";
-        const fill = isDg ? "#fef2f2" : (isOsl ? "#fff7ed" : "#ffffff");
-        const textFill = isDg ? "#b91c1c" : "#c2410c";
-        const dash = p.kind === "dgsl" ? 'stroke-dasharray="4 2.5"' : "";
-
-        const yEdge = p._coords.deck === "main" ? p._ly + 11 : p._ly - 11;
-        leadersHtml += `<line x1="${p._coords.x}" y1="${p._coords.y}" x2="${p._lx}" y2="${yEdge}" stroke="${stroke}" stroke-width="1.2" ${dash} />`;
-        markersHtml += `<circle cx="${p._coords.x}" cy="${p._coords.y}" r="4" fill="${stroke}" stroke="#ffffff" stroke-width="1.2" />`;
-
-        const w = Math.max(32, p.id.length * 8 + 14);
-        labelsHtml += `
-          <g class="svg-tag ${p.id === activePosId ? 'active' : ''}" data-pos="${escapeHtml(p.id)}" onclick="selectPosition('${escapeHtml(p.id)}')">
-            <rect class="tag-bg" x="${p._lx - w / 2}" y="${p._ly - 11}" width="${w}" height="22" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="1.5" ${dash} />
-            <text x="${p._lx}" y="${p._ly + 3.5}" text-anchor="middle" fill="${textFill}" font-family="JetBrains Mono" font-size="10.5" font-weight="700">${escapeHtml(p.id)}</text>
-          </g>
-        `;
-      });
-
-      const h = g.holds;
-      const engX = h.wing.x - 48;
-      const engY = 296;
-
-      svg.innerHTML = `
-        <defs>
-          <pattern id="wing-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="8" stroke="#94a3b8" stroke-width="2" />
-          </pattern>
-        </defs>
-
-        <path d="M ${g.tailX - 185} 186 L ${g.tailX - 96} 66 L ${g.tailX - 34} 66 L ${g.tailX - 54} 196 Z" fill="#e2e8f0" stroke="#64748b" stroke-width="1.5" />
-
-        <path d="M ${g.noseX} 240
-                 C ${g.noseX + 6} 218, ${g.noseX + 34} 192, ${g.noseX + 82} 186
-                 L ${g.tailX - 178} 186
-                 C ${g.tailX - 120} 186, ${g.tailX - 48} 202, ${g.tailX} 216
-                 C ${g.tailX + 4} 218, ${g.tailX + 4} 224, ${g.tailX - 2} 227
-                 C ${g.tailX - 54} 248, ${g.tailX - 125} 278, ${g.tailX - 205} 284
-                 L ${g.noseX + 92} 284
-                 C ${g.noseX + 42} 284, ${g.noseX + 4} 264, ${g.noseX} 240 Z"
-              fill="#ffffff" stroke="#475569" stroke-width="1.6" />
-
-        <path d="M ${g.tailX - 94} 226 L ${g.tailX - 4} 232 L ${g.tailX - 18} 242 L ${g.tailX - 102} 238 Z" fill="#cbd5e1" stroke="#64748b" stroke-width="1.2" />
-
-        <path d="M ${g.noseX + 32} 212 L ${g.noseX + 62} 202 L ${g.noseX + 68} 214 L ${g.noseX + 36} 219 Z" fill="#334155" stroke="#1e293b" stroke-width="1" />
-
-        ${cabinHtml}
-
-        <line x1="${h[1].x - 10}" y1="242" x2="${h[5].x + h[5].w + 4}" y2="242" stroke="#94a3b8" stroke-width="1.2" />
-
-        <rect x="${h[1].x}" y="246" width="${h[1].w}" height="33" rx="3" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.1" />
-        <text x="${h[1].x + h[1].w / 2}" y="261" text-anchor="middle" fill="#475569" font-size="8.5" font-family="JetBrains Mono" font-weight="700">COMP. 1</text>
-        <text x="${h[1].x + h[1].w / 2}" y="272" text-anchor="middle" fill="#94a3b8" font-size="7.5">Soute avant</text>
-
-        <rect x="${h[2].x}" y="246" width="${h[2].w}" height="33" rx="3" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.1" />
-        <text x="${h[2].x + h[2].w / 2}" y="261" text-anchor="middle" fill="#475569" font-size="8.5" font-family="JetBrains Mono" font-weight="700">COMP. 2</text>
-        <text x="${h[2].x + h[2].w / 2}" y="272" text-anchor="middle" fill="#94a3b8" font-size="7.5">Soute avant</text>
-
-        <rect x="${h.wing.x}" y="245" width="${h.wing.w}" height="35" rx="2" fill="url(#wing-hatch)" stroke="#64748b" stroke-width="1.2" />
-        <rect x="${h.wing.x + 12}" y="254" width="${h.wing.w - 24}" height="16" rx="3" fill="#ffffff" fill-opacity="0.92" />
-        <text x="${h.wing.x + h.wing.w / 2}" y="265" text-anchor="middle" fill="#334155" font-size="7.5" font-family="JetBrains Mono" font-weight="700">CAISSON CENTRAL</text>
-
-        <rect x="${h[3].x}" y="246" width="${h[3].w}" height="33" rx="3" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.1" />
-        <text x="${h[3].x + h[3].w / 2}" y="261" text-anchor="middle" fill="#475569" font-size="8.5" font-family="JetBrains Mono" font-weight="700">COMP. 3</text>
-        <text x="${h[3].x + h[3].w / 2}" y="272" text-anchor="middle" fill="#94a3b8" font-size="7.5">Soute arrière</text>
-
-        <rect x="${h[4].x}" y="246" width="${h[4].w}" height="33" rx="3" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.1" />
-        <text x="${h[4].x + h[4].w / 2}" y="261" text-anchor="middle" fill="#475569" font-size="8.5" font-family="JetBrains Mono" font-weight="700">COMP. 4</text>
-        <text x="${h[4].x + h[4].w / 2}" y="272" text-anchor="middle" fill="#94a3b8" font-size="7.5">Soute arrière</text>
-
-        <path d="M ${h[5].x} 246 L ${h[5].x + h[5].w} 246 L ${h[5].x + h[5].w - 10} 279 L ${h[5].x} 279 Z" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.1" />
-        <text x="${h[5].x + h[5].w / 2 - 3}" y="261" text-anchor="middle" fill="#475569" font-size="8" font-family="JetBrains Mono" font-weight="700">COMP. 5</text>
-        <text x="${h[5].x + h[5].w / 2 - 3}" y="272" text-anchor="middle" fill="#94a3b8" font-size="7.5">Vrac</text>
-
-        <path d="M ${h.wing.x - 16} 278 Q ${h.wing.x + h.wing.w / 2} 292 ${h.wing.x + h.wing.w + 22} 278 L ${h.wing.x + h.wing.w + 8} 286 Q ${h.wing.x + h.wing.w / 2} 296 ${h.wing.x - 4} 285 Z" fill="#cbd5e1" stroke="#64748b" stroke-width="1" />
-        <path d="M ${engX + 54} 284 L ${engX + 82} 284 L ${engX + 74} ${engY} L ${engX + 44} ${engY} Z" fill="#cbd5e1" stroke="#64748b" stroke-width="1.1" />
-        <rect x="${engX}" y="${engY}" width="${g.engineW}" height="${g.engineR * 2}" rx="8" fill="#e2e8f0" stroke="#475569" stroke-width="1.5" />
-        <ellipse cx="${engX + 2}" cy="${engY + g.engineR}" rx="4.5" ry="${g.engineR - 2}" fill="#334155" />
-        <path d="M ${engX + g.engineW} ${engY + 6} L ${engX + g.engineW + 22} ${engY + 13} L ${engX + g.engineW + 22} ${engY + g.engineR * 2 - 13} L ${engX + g.engineW} ${engY + g.engineR * 2 - 6} Z" fill="#94a3b8" stroke="#475569" stroke-width="1.1" />
-
-        ${leadersHtml}
-        ${markersHtml}
-        ${labelsHtml}
-      `;
-    }
-
-    function renderQuickPosButtons() {
-      const box = document.getElementById("quick-pos-buttons");
-      box.innerHTML = currentPositions.map(p => {
-        const isActive = p.id === activePosId;
-        let cls = "";
-        if (p.kind === "dg") {
-          cls = isActive ? "bg-red-600 text-white border-red-700" : "bg-red-50 text-red-700 border-red-300 hover:bg-red-100";
-        } else if (p.kind === "osl") {
-          cls = isActive ? "bg-orange-500 text-white border-orange-600" : "bg-orange-50 text-orange-700 border-orange-300 hover:bg-orange-100";
-        } else {
-          cls = isActive ? "bg-orange-100 text-orange-900 border-dashed border-orange-500" : "bg-white text-orange-700 border-dashed border-orange-400 hover:bg-orange-50";
-        }
-        return `<button type="button" onclick="selectPosition('${escapeHtml(p.id)}')" class="px-2.5 py-1 rounded-md font-mono text-xs font-bold border transition-colors ${cls}">${escapeHtml(p.id)}</button>`;
-      }).join("");
-    }
-
-    function parseManexDrill(rawCode) {
-      const clean = String(rawCode || "").trim().toUpperCase();
-      const m = clean.match(/^(\d{1,2})([A-Z]*)$/);
-      if (!m) return null;
-      const num = parseInt(m[1], 10);
-      if (!MANEX_DRILL_NUMBERS[num]) return null;
-      const letters = m[2].split("").filter(ch => MANEX_LETTERS[ch]).map(ch => ({ code: ch, text: MANEX_LETTERS[ch] }));
-      return { code: clean, num, data: MANEX_DRILL_NUMBERS[num], letters };
-    }
-
-    function buildManexCardHtml(drillCode) {
-      const parsed = parseManexDrill(drillCode);
-      if (!parsed) {
-        return `<div class="p-2.5 rounded-lg bg-slate-100 border border-[#e2e8f0] text-xs text-slate-600">Pas de drill code</div>`;
-      }
-      const d = parsed.data;
-      const lettersHtml = parsed.letters.map(l => `
-        <div class="p-2 rounded-md border ${l.code === 'Z' ? 'bg-red-50 border-red-300' : 'bg-white border-[#e2e8f0]'}">
-          <span class="font-mono font-bold ${l.code === 'Z' ? 'text-red-700' : 'text-slate-800'}">Lettre ${l.code} :</span>
-          <span class="${l.code === 'Z' ? 'text-red-700 font-bold' : 'text-slate-700'}"> ${l.text}</span>
-        </div>
-      `).join("");
-
-      return `
-        <div class="mt-2.5 p-3 rounded-lg bg-slate-50 border border-red-200 space-y-2 text-xs">
-          <div class="font-mono font-bold text-red-700 uppercase">MANEX A — Drill ${parsed.code}</div>
-          <div class="space-y-1 text-slate-700">
-            <p><strong class="text-slate-900">Danger inhérent :</strong> ${d.inherent}</p>
-            <p><strong class="text-slate-900">Danger pour l'aéronef :</strong> ${d.aircraft}</p>
-            <p><strong class="text-slate-900">Danger pour les occupants :</strong> ${d.occupants}</p>
-          </div>
-          ${lettersHtml ? `<div class="space-y-1.5">${lettersHtml}</div>` : ""}
-          <div class="pt-2 border-t border-red-200 space-y-1">
-            <p class="text-red-700 font-bold">• Déversement ou fuite : ${d.spill}</p>
-            <p class="text-red-700 font-bold">• Lutte contre l'incendie : ${d.fire}</p>
-            <p class="text-red-700 font-bold">• Autres observations : ${d.other}</p>
-          </div>
-        </div>
-      `;
-    }
-
-    function selectPosition(posId) {
-      activePosId = posId;
-      const p = currentPositions.find(x => x.id === posId);
-      if (!p) return;
-
-      document.querySelectorAll(".svg-tag").forEach(el => {
-        el.classList.toggle("active", el.getAttribute("data-pos") === posId);
-      });
-      renderQuickPosButtons();
-
-      const badge = document.getElementById("drawer-pos-badge");
-      const label = document.getElementById("drawer-type-label");
-      const loc = document.getElementById("drawer-location");
-
-      badge.textContent = p.id;
-      loc.textContent = p._coords ? p._coords.desc : p.id;
-
-      if (p.kind === "dg") {
-        badge.className = "font-mono text-sm font-extrabold px-2.5 py-0.5 rounded-md bg-red-600 text-white";
-        label.textContent = "Position Marchandise Dangereuse (DG)";
-        label.className = "text-xs font-bold text-red-700";
-      } else if (p.kind === "osl") {
-        badge.className = "font-mono text-sm font-extrabold px-2.5 py-0.5 rounded-md bg-orange-500 text-white";
-        label.textContent = "Chargement spécial (Other Special Load)";
-        label.className = "text-xs font-bold text-orange-700";
-      } else {
-        badge.className = "font-mono text-sm font-extrabold px-2.5 py-0.5 rounded-md bg-orange-50 text-orange-800 border border-dashed border-orange-400";
-        label.textContent = "DGSL SETTINGS uniquement";
-        label.className = "text-xs font-semibold text-orange-700";
-      }
-
-      let html = "";
-
+// ... existing code ... -->
       if (p.dgsl.length > 0) {
         html += `<div class="p-2.5 rounded-lg bg-blue-50 border border-blue-200 font-mono text-xs text-blue-900"><strong>DGSL :</strong> ${escapeHtml(p.dgsl.join(" • "))}</div>`;
       }
 
-      if (p.kind === "dgsl") {
-        html += `<div class="p-3 rounded-lg bg-orange-50 border border-dashed border-orange-300 text-xs text-orange-900">Position présente uniquement dans <strong>DGSL SETTINGS</strong> (item correspondant non visible sur les pages fournies).</div>`;
-      }
-
-      if (p.dg.length > 0) {
-        const drillsShown = new Set();
-        p.dg.forEach(item => {
-          const ovpMatches = (currentNotoc.ovp || []).filter(o => o.startsWith(String(item.no || "").padStart(2, "0") + " "));
-          html += `
-            <div class="p-3 rounded-lg bg-white border border-red-200 space-y-1.5">
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-mono text-xs font-bold text-slate-900">Item #${escapeHtml(item.no || "--")} • ${escapeHtml(item.un_id || "--")}</span>
-                <div class="flex items-center gap-1">
-                  ${item.cao ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-mono text-[10px] font-bold">${escapeHtml(item.cao)}</span>` : ""}
-                  <span class="px-2 py-0.5 rounded bg-red-600 text-white font-mono text-xs font-bold">${escapeHtml(item.drill_code || "Pas de drill code")}</span>
-                </div>
-              </div>
-              <div class="text-xs font-semibold text-slate-800">${escapeHtml(item.description || "--")}</div>
-              <div class="grid grid-cols-2 gap-1 text-[11px] font-mono text-slate-600 pt-1">
-                <div>Dest. : <strong class="text-slate-900">${escapeHtml(item.to || "—")}</strong></div>
-                <div>IMP : <strong class="text-slate-900">${escapeHtml(item.imp || "—")}</strong></div>
-                <div>Colis : <strong class="text-slate-900">${escapeHtml(item.pcs || "—")}</strong></div>
-                <div>Qté/TI : <strong class="text-slate-900">${escapeHtml(item.qty_ti || "—")}</strong></div>
-                <div>Cl. / PG : <strong class="text-slate-900">${escapeHtml(item.cls || "—")} / ${escapeHtml(item.pck || "—")}</strong></div>
-                <div>Sub. : <strong class="text-slate-900">${escapeHtml(item.sub_risk || "—")}</strong></div>
-                <div class="col-span-2">LTA : <strong class="text-slate-900">${escapeHtml(item.awb || "—")}</strong></div>
-                ${ovpMatches.length ? `<div class="col-span-2 text-blue-700">OVP : ${escapeHtml(ovpMatches.join(", "))}</div>` : ""}
-              </div>
-              ${item.truncated ? `<div class="p-2 rounded bg-amber-50 border border-amber-300 text-[11px] text-amber-900"><strong>Ligne tronquée :</strong> fin de ligne coupée/estompée sur la capture, non complétée.</div>` : ""}
-            </div>
-          `;
-          if (item.drill_code) drillsShown.add(item.drill_code);
-        });
-        drillsShown.forEach(dc => { html += buildManexCardHtml(dc); });
-      }
-
-      p.osl.forEach(item => {
-        const impUp = String(item.imp || "").toUpperCase();
-        const contUp = String(item.contents || "").toUpperCase();
-        const isLiSec2 = ["ELM", "ELI"].includes(impUp) || contUp.includes("UN3091") || contUp.includes("UN3481");
+      // Alerte d'incompatibilités impliquant cette position
+      const posIncompats = currentIncompatibilities.filter(inc => inc.posA === p.id || inc.posB === p.id);
+      if (posIncompats.length > 0) {
+        const hasSamePos = posIncompats.some(inc => inc.proximity === "same_pos");
         html += `
-          <div class="p-3 rounded-lg bg-white border border-orange-200 space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-mono text-xs font-bold text-orange-800">Item #${escapeHtml(item.no || "--")} • ${escapeHtml(item.imp || "--")}</span>
-              <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-[#e2e8f0] font-mono text-[10px]">Pas de drill code</span>
+          <div class="p-3 rounded-lg border ${hasSamePos ? 'bg-red-50 border-red-300 text-red-900' : 'bg-orange-50 border-orange-300 text-orange-900'} space-y-2 text-xs">
+            <div class="font-bold flex items-center justify-between gap-2">
+              <span>Incompatibilités Tableau 3.2 (${posIncompats.length})</span>
             </div>
-            <div class="grid grid-cols-2 gap-1 text-[11px] font-mono text-slate-600">
-              <div>Dest. : <strong class="text-slate-900">${escapeHtml(item.to || "—")}</strong></div>
-              <div>Contenu : <strong class="text-slate-900">${escapeHtml(item.contents || "—")}</strong></div>
-              <div>Colis : <strong class="text-slate-900">${escapeHtml(item.pcs || "—")}</strong></div>
-              <div>Qté : <strong class="text-slate-900">${escapeHtml(item.qty || "—")}</strong></div>
+            <div class="space-y-1.5">
+              ${posIncompats.map(inc => {
+                const otherPos = inc.posA === p.id ? inc.posB : inc.posA;
+                const myGrp = inc.posA === p.id ? inc.groupA : inc.groupB;
+                const otherGrp = inc.posA === p.id ? inc.groupB : inc.groupA;
+                const badgeCls = inc.proximity === "same_pos"
+                  ? "bg-red-600 text-white"
+                  : (inc.proximity === "same_zone" ? "bg-orange-500 text-white" : "bg-slate-200 text-slate-800");
+                return `
+                  <div class="p-2 rounded bg-white/80 border border-current/20 space-y-1">
+                    <div class="flex flex-wrap items-center justify-between gap-1.5 font-mono">
+                      <span><strong>${escapeHtml(myGrp)}</strong> + <strong>${escapeHtml(otherGrp)}</strong> (pos. <strong>${escapeHtml(otherPos)}</strong>)</span>
+                      <span class="px-1.5 py-0.5 rounded bg-slate-900 text-white font-bold">${escapeHtml(inc.symbol)}</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 text-[11px]">
+                      <span class="px-1.5 py-0.5 rounded font-semibold ${badgeCls}">${escapeHtml(inc.proximityLabel)}</span>
+                      <span class="font-mono text-slate-600">Items : ${escapeHtml(inc.itemsLabel)}</span>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
             </div>
-            ${isLiSec2 ? `<div class="p-2 rounded bg-amber-50 border border-amber-200 text-[11px] text-amber-900">Piles lithium Section II : <strong>repère à valider, hors NOTOC et hors manuel (12FZ)</strong>.</div>` : ""}
-            ${item.truncated ? `<div class="p-2 rounded bg-amber-50 border border-amber-300 text-[11px] text-amber-900"><strong>Ligne tronquée :</strong> ligne coupée sur la capture, non complétée.</div>` : ""}
+            <div class="text-[11px] opacity-90 pt-1 border-t border-current/15">
+              Modalités exactes de séparation : <strong>à vérifier MANEX / DGMD 3.2</strong>.
+            </div>
           </div>
         `;
-      });
+      }
 
-      html += `
-        <div class="p-2.5 rounded-lg bg-slate-50 border border-[#e2e8f0] text-[11px] text-slate-600">
-          Limites de quantité, ventilation, séparation : <strong class="text-slate-900">à vérifier MANEX</strong>.
-        </div>
-      `;
-
-      document.getElementById("drawer-body").innerHTML = html;
-    }
-
-    function renderFullNotocTable() {
-      const h = currentNotoc.header || {};
-      document.getElementById("full-raw-header").textContent = `${h.station || ""} ${h.flight || ""} ${h.date || ""} ${h.registration || ""} ${h.edition || ""}`.trim() || "En-tête non renseigné";
-
-      const dgBody = document.getElementById("full-dg-tbody");
-      const dg = currentNotoc.dangerous_goods || [];
-      dgBody.innerHTML = dg.length > 0 ? dg.map(i => `
-        <tr class="hover:bg-slate-50 cursor-pointer" onclick="selectPosition('${escapeHtml(String(i.pos || "").toUpperCase())}')">
-          <td class="py-2 px-3 font-bold">${escapeHtml(i.no || "—")}${i.truncated ? "*" : ""}</td>
-          <td class="py-2 px-3">${escapeHtml(i.to || "—")}</td>
-          <td class="py-2 px-3 font-bold text-red-700">${escapeHtml(i.pos || "—")}</td>
-          <td class="py-2 px-3">${escapeHtml(i.imp || "—")}</td>
-          <td class="py-2 px-3">${escapeHtml(i.pcs || "—")}</td>
-          <td class="py-2 px-3">${escapeHtml(i.qty_ti || "—")}</td>
-          <td class="py-2 px-3 font-semibold">${escapeHtml(i.un_id || "—")}</td>
-          <td class="py-2 px-3">${escapeHtml(i.cls || "—")}</td>
-          <td class="py-2 px-3">${escapeHtml(i.pck || "—")}</td>
-          <td class="py-2 px-3">${escapeHtml(i.sub_risk || "—")}</td>
-          <td class="py-2 px-3 font-bold text-red-700">${escapeHtml(i.drill_code || "Pas de drill code")}</td>
-          <td class="py-2 px-3 font-bold text-amber-700">${escapeHtml(i.cao || "—")}</td>
-          <td class="py-2 px-3">${escapeHtml(i.awb || "—")}</td>
-          <td class="py-2 px-3 font-sans">${escapeHtml(i.description || "—")}${i.truncated ? ' <span class="text-amber-700 text-[10px] font-semibold">(tronquée)</span>' : ""}</td>
-        </tr>
-      `).join("") : `<tr><td colspan="14" class="py-4 px-3 text-center text-slate-500 font-sans">Aucune marchandise dangereuse transcrite.</td></tr>`;
-
-      const oslBody = document.getElementById("full-osl-tbody");
-      const osl = currentNotoc.other_special_load || [];
-      oslBody.innerHTML = osl.length > 0 ? osl.map(i => `
-        <tr class="hover:bg-slate-50 cursor-pointer" onclick="selectPosition('${escapeHtml(String(i.pos || "").toUpperCase())}')">
-          <td class="py-2 px-3 font-bold">${escapeHtml(i.no || "—")}${i.truncated ? "*" : ""}</td>
-          <td class="py-2 px-3">${escapeHtml(i.to || "—")}</td>
-          <td class="py-2 px-3 font-bold text-orange-700">${escapeHtml(i.pos || "—")}</td>
-          <td class="py-2 px-3">${escapeHtml(i.imp || "—")}</td>
-          <td class="py-2 px-3">${escapeHtml(i.pcs || "—")}</td>
-          <td class="py-2 px-3">${escapeHtml(i.qty || "—")}</td>
-          <td class="py-2 px-3">${escapeHtml(i.contents || "—")}</td>
-          <td class="py-2 px-3 text-slate-500">Pas de drill code</td>
-        </tr>
-      `).join("") : `<tr><td colspan="8" class="py-4 px-3 text-center text-slate-500 font-sans">Aucun chargement spécial transcrit.</td></tr>`;
-
-      const siLines = (currentNotoc.si || []).length > 0 ? currentNotoc.si.join("\n") : "";
-      document.getElementById("full-si-box").textContent = `TOTAL T.I. : ${currentNotoc.total_ti || "—"}${siLines ? "\n" + siLines : ""}`;
-
-      const dgslArr = currentNotoc.dgsl_settings || [];
-      document.getElementById("full-dgsl-box").innerHTML = dgslArr.length > 0
-        ? dgslArr.map(d => `<div>${escapeHtml(typeof d === "string" ? d : (d.raw || `${d.pos} / ${d.code} / ${d.temp}`))}</div>`).join("")
-        : `<span class="text-slate-400">Aucun</span>`;
-
+      if (p.kind === "dgsl") {
+// ... existing code ... -->
       const ovpArr = currentNotoc.ovp || [];
       document.getElementById("full-ovp-box").innerHTML = ovpArr.length > 0
         ? ovpArr.map(o => `<div>${escapeHtml(o)}</div>`).join("")
@@ -1883,57 +652,270 @@ Règles impératives :
     }
 
     // =========================================================================
-    // 9. INITIALISATION DES ÉVÉNEMENTS (DOM READY)
+    // 8 BIS. MOTEUR DE VÉRIFICATION DES INCOMPATIBILITÉS — TABLEAU 3.2 (DGMD)
     // =========================================================================
-    window.addEventListener("DOMContentLoaded", async () => {
-      updateApiKeyIndicators();
+    const INCOMPAT_MATRIX_RAW = [
+      ["RCX/RGX", "RXB", "■"],
+      ...["RFG","RNG","RCL","RPG","RFL","RFS","RSC","RFW","ROX","ROP","RCM","RBI/RBM"].map(g => ["RCX/RGX", g, "X"]),
+      ["RXB", "RXC/RXD", "■"],
+      ["RXB", "RXE/RXG", "■"],
+      ...["RFG","RNG","RCL","RPG","RFL","RFS","RSC","RFW","ROX","ROP","RCM","RBI/RBM"].map(g => ["RXB", g, "X"]),
+      ...["RFG","RNG","RCL","RPG","RFL","RFS","RSC","RFW","ROX","ROP","RCM","RBI/RBM"].map(g => ["RXC/RXD", g, "X"]),
+      ...["RFG","RNG","RCL","RPG","RFL","RFS","RSC","RFW","ROX","ROP","RCM","RBI/RBM"].map(g => ["RXE/RXG", g, "X"]),
+      ["RFG", "RBI/RBM", "X"],
+      ["RCL", "HEG", "↔"], ["RCL", "AVI", "↔"], ["RCL", "AVA", "↔"],
+      ["RFL", "ROX", "X3"], ["RFL", "RBI/RBM", "X"],
+      ["RFS", "RBI/RBM", "X"],
+      ["RSC", "ROX", "X"],
+      ["RFW", "RCM", "X"],
+      ["ROX", "RBI/RBM", "X"],
+      ["RRY", "HEG", "↔"], ["RRY", "FIL", "↔"], ["RRY", "AVI", "↔"], ["RRY", "AVA", "↔"], ["RRY", "AVF", "↔"],
+      ["RRY", "LHO", "÷"],
+      ["ICE", "HEG", "↔"], ["ICE", "AVI", "↔"], ["ICE", "ERT", "↔"], ["ICE", "COL", "↔"], ["ICE", "ACT/CRT", "↔"],
+      ["ICE", "ART", "2"],
+      ["HEG", "AVA", "2"], ["HEG", "COL", "2"], ["HEG", "ART", "↔"],
+      ["AVI", "AVA", "2"], ["AVI", "COL", "2"], ["AVI", "PEF/PEM/PEP/PES/EAT", "↔"], ["AVI", "HUM", "↔"], ["AVI", "ART", "↔"],
+      ["AVA", "PEF/PEM/PEP/PES/EAT", "↔"], ["AVA", "HUM", "↔"],
+      ["PEF/PEM/PEP/PES/EAT", "HUM", "↔"], ["PEF/PEM/PEP/PES/EAT", "ART", "↔"],
+      ["ERT", "HUM", "↔"],
+      ["COL", "ACT/CRT", "2"], ["COL", "ART", "2"], ["COL", "HUM", "↔"],
+      ["ACT/CRT", "HUM", "↔"],
+      ["ART", "BAG", "↔"],
+      ["OBX", "BAG", "↔"]
+    ];
 
-      // Attacher immédiatement les écouteurs d'importation (indépendants d'IndexedDB)
-      const fileInput = document.getElementById("file-import-input");
-      const photoInput = document.getElementById("photo-capture-input");
-      const dropZone = document.getElementById("drop-zone");
-
-      fileInput.addEventListener("change", (e) => {
-        handleImportedFiles(e.target.files, "document");
-        e.target.value = "";
+    const INCOMPAT_MAP = (() => {
+      const m = new Map();
+      INCOMPAT_MATRIX_RAW.forEach(([a, b, sym]) => {
+        m.set(`${a}|${b}`, sym);
+        m.set(`${b}|${a}`, sym);
       });
+      return m;
+    })();
 
-      photoInput.addEventListener("change", (e) => {
-        handleImportedFiles(e.target.files, "photo");
-        e.target.value = "";
-      });
+    function mapImpToGroup(impRaw) {
+      const imp = String(impRaw || "").trim().toUpperCase();
+      if (!imp) return null;
+      if (imp === "RCX" || imp === "RGX") return "RCX/RGX";
+      if (imp === "RXB") return "RXB";
+      if (imp === "RXC" || imp === "RXD") return "RXC/RXD";
+      if (imp === "RXE" || imp === "RXG") return "RXE/RXG";
+      if (["RFG","RNG","RCL","RPG","RFL","RFS","RSC","RFW","ROX","ROP","RRY","RCM","ICE","HEG","LHO","FIL","AVI","AVA","AVF","ERT","COL","HUM","ART","OBX","BAG"].includes(imp)) return imp;
+      if (imp === "RBI" || imp === "RBM") return "RBI/RBM";
+      if (["PEF","PEM","PEP","PES","EAT"].includes(imp)) return "PEF/PEM/PEP/PES/EAT";
+      if (imp === "ACT" || imp === "CRT") return "ACT/CRT";
+      return null;
+    }
 
-      dropZone.addEventListener("dragover", (e) => {
-        e.preventDefault();
-        dropZone.classList.add("drop-active");
-      });
-      dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drop-active"));
-      dropZone.addEventListener("drop", (e) => {
-        e.preventDefault();
-        dropZone.classList.remove("drop-active");
-        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
-          handleImportedFiles(e.dataTransfer.files, "document");
+    function mapClassToGroup(clsRaw) {
+      const c = String(clsRaw || "").trim().toUpperCase().replace(",", ".");
+      if (!c) return null;
+      if (c === "1.3C" || c === "1.3G") return "RCX/RGX";
+      if (c === "1.4B") return "RXB";
+      if (c === "1.4C" || c === "1.4D") return "RXC/RXD";
+      if (c === "1.4E" || c === "1.4G") return "RXE/RXG";
+      if (c === "2.1") return "RFG";
+      if (c === "2.2") return "RNG";
+      if (c === "2.3") return "RPG";
+      if (c === "3") return "RFL";
+      if (c === "4.1") return "RFS";
+      if (c === "4.2") return "RSC";
+      if (c === "4.3") return "RFW";
+      if (c === "5.1") return "ROX";
+      if (c === "5.2") return "ROP";
+      if (c === "7") return "RRY";
+      if (c === "8") return "RCM";
+      return null;
+    }
+
+    function getItemGroups(item, isDg) {
+      const groups = new Set();
+      const impGroup = mapImpToGroup(item.imp);
+      if (impGroup) groups.add(impGroup);
+      if (isDg) {
+        const clsGroup = mapClassToGroup(item.cls);
+        if (clsGroup && !(clsGroup === "RNG" && impGroup === "RCL")) {
+          groups.add(clsGroup);
         }
-      });
-
-      // Fermer la modale au clic extérieur ou touche Échap
-      const modal = document.getElementById("api-key-modal");
-      modal.addEventListener("click", (e) => { if (e.target === modal) closeApiKeyModal(); });
-      document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeApiKeyModal(); });
-
-      // Chargement non bloquant des documents déjà présents dans IndexedDB
-      try {
-        await openDB();
-        const stored = await dbGetAll();
-        if (stored && stored.length > 0) {
-          savedDocs = stored;
-          stored.forEach(d => selectedIds.add(d.id));
-          renderGallery();
+        const subRaw = String(item.sub_risk || "").trim();
+        if (subRaw) {
+          subRaw.split(/[\s,;/()]+/).forEach(tok => {
+            const sg = mapClassToGroup(tok);
+            if (sg) groups.add(sg);
+          });
         }
-      } catch {
-        // En navigation privée ou si IndexedDB est bloqué, l'app continue normalement en mémoire
       }
-    });
-  </script>
-</body>
-</html>
+      return Array.from(groups);
+    }
+
+    function getPositionZone(posId, aircraftType) {
+      const clean = String(posId || "").trim().toUpperCase();
+      if (aircraftType === "B777F" && /^[A-T]/.test(clean)) return "MAIN_DECK";
+      const m = clean.match(/^([1-5])/);
+      if (m) {
+        const comp = parseInt(m[1], 10);
+        if (comp <= 2) return "FWD_HOLD";
+        if (comp <= 4) return "AFT_HOLD";
+        return "BULK_HOLD";
+      }
+      return "OTHER";
+    }
+
+    function normalizeUnId(unRaw) {
+      const m = String(unRaw || "").toUpperCase().match(/\d{4}/);
+      return m ? m[0] : "";
+    }
+
+    function computeIncompatibilities(notocData, aircraftType) {
+      if (!notocData) return [];
+      const entries = [];
+
+      (notocData.dangerous_goods || []).forEach(item => {
+        const pos = String(item.pos || "").trim().toUpperCase();
+        if (!pos) return;
+        const groups = getItemGroups(item, true);
+        if (groups.length === 0) return;
+        entries.push({
+          isDg: true,
+          no: String(item.no || "?").trim(),
+          pos,
+          un: normalizeUnId(item.un_id),
+          groups
+        });
+      });
+
+      (notocData.other_special_load || []).forEach(item => {
+        const pos = String(item.pos || "").trim().toUpperCase();
+        if (!pos) return;
+        const groups = getItemGroups(item, false);
+        if (groups.length === 0) return;
+        entries.push({
+          isDg: false,
+          no: String(item.no || "?").trim(),
+          pos,
+          un: "",
+          groups
+        });
+      });
+
+      const pairMap = new Map();
+
+      for (let i = 0; i < entries.length; i++) {
+        for (let j = i + 1; j < entries.length; j++) {
+          const a = entries[i];
+          const b = entries[j];
+
+          // Règle du Tableau 3.2 : deux DG avec le même numéro UN ne sont pas incompatibles
+          if (a.isDg && b.isDg && a.un && b.un && a.un === b.un) continue;
+
+          a.groups.forEach(ga => {
+            b.groups.forEach(gb => {
+              const sym = INCOMPAT_MAP.get(`${ga}|${gb}`);
+              if (!sym) return;
+
+              // Clé canonique pour dédupliquer par (posA, groupA, posB, groupB)
+              const left = `${a.pos}|${ga}`;
+              const right = `${b.pos}|${gb}`;
+              const ordered = left <= right
+                ? { posA: a.pos, groupA: ga, noA: a.no, posB: b.pos, groupB: gb, noB: b.no }
+                : { posA: b.pos, groupA: gb, noA: b.no, posB: a.pos, groupB: ga, noB: a.no };
+
+              const key = `${ordered.posA}|${ordered.groupA}|${ordered.posB}|${ordered.groupB}|${sym}`;
+              if (!pairMap.has(key)) {
+                let proximity = "distinct";
+                let proximityLabel = "Compartiments distincts";
+                if (ordered.posA === ordered.posB) {
+                  proximity = "same_pos";
+                  proximityLabel = "MÊME POSITION";
+                } else if (getPositionZone(ordered.posA, aircraftType) === getPositionZone(ordered.posB, aircraftType)) {
+                  proximity = "same_zone";
+                  proximityLabel = "MÊME SOUTE / PONT";
+                }
+                pairMap.set(key, {
+                  posA: ordered.posA,
+                  groupA: ordered.groupA,
+                  posB: ordered.posB,
+                  groupB: ordered.groupB,
+                  symbol: sym,
+                  proximity,
+                  proximityLabel,
+                  itemsA: new Set([ordered.noA]),
+                  itemsB: new Set([ordered.noB])
+                });
+              } else {
+                const existing = pairMap.get(key);
+                existing.itemsA.add(ordered.noA);
+                existing.itemsB.add(ordered.noB);
+              }
+            });
+          });
+        }
+      }
+
+      const rank = { same_pos: 0, same_zone: 1, distinct: 2 };
+      return Array.from(pairMap.values())
+        .map(p => ({
+          ...p,
+          itemsLabel: `#${Array.from(p.itemsA).join(", #")} / #${Array.from(p.itemsB).join(", #")}`
+        }))
+        .sort((a, b) => rank[a.proximity] - rank[b.proximity] || a.posA.localeCompare(b.posA));
+    }
+
+    function renderIncompatibilitiesPanel() {
+      const panel = document.getElementById("incompatibilities-panel");
+      if (!panel) return;
+
+      if (currentIncompatibilities.length === 0) {
+        panel.className = "rounded-lg border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2";
+        panel.innerHTML = `
+          <div class="flex items-center gap-2 font-semibold">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+            <span>Vérification des incompatibilités (Tableau 3.2) : aucune paire incompatible détectée sur les lignes transcrites.</span>
+          </div>
+          <span class="text-[11px] text-emerald-800">Modalités exactes de séparation : <strong>à vérifier MANEX / DGMD 3.2</strong>.</span>
+        `;
+        return;
+      }
+
+      const hasCritical = currentIncompatibilities.some(i => i.proximity === "same_pos");
+      panel.className = `rounded-lg border p-3.5 text-xs space-y-2.5 ${hasCritical ? 'border-red-300 bg-red-50/70 text-red-950' : 'border-orange-300 bg-orange-50/70 text-orange-950'}`;
+
+      panel.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="font-extrabold flex items-center gap-2 ${hasCritical ? 'text-red-800' : 'text-orange-800'}">
+            <span class="w-2.5 h-2.5 rounded-full ${hasCritical ? 'bg-red-600' : 'bg-orange-500'}"></span>
+            <span>Vérification des incompatibilités (Tableau 3.2) — ${currentIncompatibilities.length} paire${currentIncompatibilities.length > 1 ? 's' : ''} à contrôler</span>
+          </div>
+          <span class="text-[11px] font-medium">Modalités exactes de séparation : <strong>à vérifier MANEX / DGMD 3.2</strong></span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+          ${currentIncompatibilities.map(inc => {
+            const badgeCls = inc.proximity === "same_pos"
+              ? "bg-red-600 text-white"
+              : (inc.proximity === "same_zone" ? "bg-orange-500 text-white" : "bg-slate-200 text-slate-800");
+            return `
+              <div class="p-2.5 rounded-md bg-white border border-[#e2e8f0] flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2 font-mono">
+                  <div>
+                    <button type="button" onclick="selectPosition('${escapeHtml(inc.posA)}')" class="font-bold text-blue-700 hover:underline">${escapeHtml(inc.posA)}</button>
+                    <span class="text-slate-700">(${escapeHtml(inc.groupA)})</span>
+                    <span class="mx-1 text-slate-400">+</span>
+                    <button type="button" onclick="selectPosition('${escapeHtml(inc.posB)}')" class="font-bold text-blue-700 hover:underline">${escapeHtml(inc.posB)}</button>
+                    <span class="text-slate-700">(${escapeHtml(inc.groupB)})</span>
+                  </div>
+                  <span class="px-2 py-0.5 rounded bg-slate-900 text-white font-bold shrink-0">${escapeHtml(inc.symbol)}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2 text-[11px]">
+                  <span class="px-1.5 py-0.5 rounded font-semibold ${badgeCls}">${escapeHtml(inc.proximityLabel)}</span>
+                  <span class="font-mono text-slate-500">Items : ${escapeHtml(inc.itemsLabel)}</span>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 9. INITIALISATION DES ÉVÉNEMENTS (DOM READY)
+// ... existing code ... -->
