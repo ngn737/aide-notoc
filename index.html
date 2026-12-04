@@ -86,7 +86,7 @@
 
         <div class="space-y-1.5">
           <label for="api-key-input" class="block text-xs font-bold text-slate-800">Clé API Gemini</label>
-          <input type="password" id="api-key-input" autocomplete="off" spellcheck="false" placeholder="AIza..." class="w-full px-3 py-2 rounded-lg border border-[#cbd5e1] focus:border-slate-900 focus:ring-1 focus:ring-slate-900 font-mono text-xs text-slate-900 outline-none" />
+          <input type="password" id="api-key-input" autocomplete="off" spellcheck="false" placeholder="AQ... ou AIza..." class="w-full px-3 py-2 rounded-lg border border-[#cbd5e1] focus:border-slate-900 focus:ring-1 focus:ring-slate-900 font-mono text-xs text-slate-900 outline-none" />
           <div class="flex items-center justify-between pt-0.5">
             <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-blue-600 hover:underline">
               Obtenir une clé gratuite sur Google AI Studio &rarr;
@@ -101,8 +101,14 @@
           <label for="api-model-select" class="block text-xs font-bold text-slate-800">Modèle Gemini</label>
           <select id="api-model-select" class="w-full px-3 py-2 rounded-lg border border-[#cbd5e1] focus:border-slate-900 font-mono text-xs text-slate-900 bg-white outline-none">
             <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (par défaut)</option>
-            <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+            <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
           </select>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="api-custom-model-input" class="block text-xs font-bold text-slate-800">Modèle personnalisé (optionnel)</label>
+          <input type="text" id="api-custom-model-input" autocomplete="off" spellcheck="false" placeholder="Laisser vide pour utiliser la liste ci-dessus" class="w-full px-3 py-2 rounded-lg border border-[#cbd5e1] focus:border-slate-900 font-mono text-xs text-slate-900 outline-none" />
         </div>
 
         <div class="pt-3 border-t border-[#e2e8f0] flex items-center justify-between gap-2">
@@ -187,13 +193,18 @@
       <!-- Grille de miniatures -->
       <div id="saved-docs-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5"></div>
 
-      <!-- Barre de chargement pendant l'analyse IA -->
-      <div id="analysis-loading" class="hidden rounded-lg bg-blue-50 border border-blue-200 p-3.5 flex items-center gap-3 text-xs sm:text-sm text-blue-900">
-        <svg class="w-5 h-5 text-blue-600 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-        </svg>
-        <span id="analysis-loading-text">Transcription ligne par ligne et analyse multimodale en cours...</span>
+      <!-- Barre de chargement pendant l'analyse IA (page par page) -->
+      <div id="analysis-loading" class="hidden rounded-lg bg-blue-50 border border-blue-200 p-3.5 space-y-2 text-xs sm:text-sm text-blue-900">
+        <div class="flex items-center gap-3">
+          <svg class="w-5 h-5 text-blue-600 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+          </svg>
+          <span id="analysis-loading-text" class="font-medium">Préparation de l'analyse...</span>
+        </div>
+        <div class="w-full h-1.5 bg-blue-100 rounded-full overflow-hidden">
+          <div id="analysis-progress-bar" class="h-full bg-blue-600 transition-all duration-300" style="width: 0%"></div>
+        </div>
       </div>
 
       <!-- Bandeau d'erreur API détaillé -->
@@ -441,16 +452,24 @@
     // =========================================================================
     const LS_API_KEY = "notoc_gemini_api_key";
     const LS_MODEL_KEY = "notoc_gemini_model";
+    const LS_CUSTOM_MODEL_KEY = "notoc_gemini_custom_model";
     const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+    const KNOWN_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash"];
 
     function getStoredApiKey() {
       try { return (localStorage.getItem(LS_API_KEY) || "").trim(); } catch { return ""; }
     }
 
+    function getStoredCustomModel() {
+      try { return (localStorage.getItem(LS_CUSTOM_MODEL_KEY) || "").trim(); } catch { return ""; }
+    }
+
     function getStoredModel() {
+      const custom = getStoredCustomModel();
+      if (custom) return custom;
       try {
         const m = localStorage.getItem(LS_MODEL_KEY);
-        return (m === "gemini-2.0-flash" || m === "gemini-3.5-flash-lite") ? m : DEFAULT_MODEL;
+        return KNOWN_MODELS.includes(m) ? m : DEFAULT_MODEL;
       } catch {
         return DEFAULT_MODEL;
       }
@@ -473,12 +492,17 @@
       const modal = document.getElementById("api-key-modal");
       const input = document.getElementById("api-key-input");
       const select = document.getElementById("api-model-select");
+      const customInput = document.getElementById("api-custom-model-input");
       const notice = document.getElementById("api-modal-notice");
 
       input.value = getStoredApiKey();
       input.type = "password";
       document.getElementById("btn-toggle-key-vis").textContent = "Afficher";
-      select.value = getStoredModel();
+
+      const savedSelect = (() => { try { return localStorage.getItem(LS_MODEL_KEY); } catch { return null; } })();
+      select.value = KNOWN_MODELS.includes(savedSelect) ? savedSelect : DEFAULT_MODEL;
+      customInput.value = getStoredCustomModel();
+
       notice.classList.toggle("hidden", !showMissingNotice);
       updateApiKeyIndicators();
       modal.classList.remove("hidden");
@@ -504,13 +528,16 @@
     function saveApiKey() {
       const key = document.getElementById("api-key-input").value.trim();
       const model = document.getElementById("api-model-select").value;
+      const customModel = document.getElementById("api-custom-model-input").value.trim();
       if (!key) {
-        showToast("Veuillez saisir une clé API Gemini valide (commençant par AIza...).", "warning");
+        showToast("Veuillez saisir une clé API Gemini.", "warning");
         return;
       }
       try {
         localStorage.setItem(LS_API_KEY, key);
         localStorage.setItem(LS_MODEL_KEY, model);
+        if (customModel) localStorage.setItem(LS_CUSTOM_MODEL_KEY, customModel);
+        else localStorage.removeItem(LS_CUSTOM_MODEL_KEY);
       } catch (e) {
         showToast("Impossible d'enregistrer dans localStorage sur ce navigateur.", "error");
         return;
@@ -518,7 +545,7 @@
       updateApiKeyIndicators();
       closeApiKeyModal();
       hideErrorBanner();
-      showToast(`Clé API enregistrée (modèle : ${model}).`, "success");
+      showToast(`Clé API enregistrée (modèle : ${customModel || model}).`, "success");
     }
 
     function deleteApiKey() {
@@ -532,434 +559,269 @@
     }
 
     // =========================================================================
-    // 2. RÉFÉRENTIEL EXACT MANEX A (CHIFFRES 1 À 12 & LETTRES A À Z)
-    // =========================================================================
-    const MANEX_DRILL_NUMBERS = {
-      1: {
-        inherent: "Explosion pouvant causer une défaillance structurale",
-        aircraft: "Incendie et/ou explosion",
-        occupants: "Danger indiqué par la ou les lettres de consigne",
-        spill: "Oxygène à 100% : défense de fumer",
-        fire: "Tous agents disponibles. Procédure anti-incendie standard",
-        other: "Risque de dépressurisation brutale"
-      },
-      2: {
-        inherent: "Gaz, non-inflammable, pression dangereuse en cas d'incendie",
-        aircraft: "Minime",
-        occupants: "Danger indiqué par la ou les lettres de consigne",
-        spill: "Oxygène à 100% : assurer et maintenir une ventilation maximale pour les lettres de consigne A, I ou P",
-        fire: "Tous agents disponibles. Procédure anti-incendie standard",
-        other: "Risque de dépressurisation brutale"
-      },
-      3: {
-        inherent: "Liquide ou solide inflammable",
-        aircraft: "Incendie et/ou explosion",
-        occupants: "Fumée, émanations et chaleur, plus danger indiqué par la ou les lettres de consigne",
-        spill: "Oxygène à 100% : assurer et maintenir une ventilation maximale, défense de fumer, électricité minimale",
-        fire: "Tous agents disponibles. Pas d'eau sur lettre de consigne W",
-        other: "Risque de dépressurisation brutale"
-      },
-      4: {
-        inherent: "Combustion spontanée ou propriétés pyrophoriques en présence d'air",
-        aircraft: "Incendie et/ou explosion",
-        occupants: "Fumée, émanations et chaleur, plus danger indiqué par la ou les lettres de consigne",
-        spill: "Oxygène à 100% : assurer et maintenir une ventilation maximale",
-        fire: "Tous agents disponibles. Pas d'eau sur lettre de consigne W",
-        other: "Risque de dépressurisation brutale ; électricité minimale pour les lettres de consigne F ou H"
-      },
-      5: {
-        inherent: "Comburant risquant d'enflammer d'autres matières et d'exploser dans la chaleur d'un incendie",
-        aircraft: "Incendie et/ou explosion, possibilité de corrosion",
-        occupants: "Irritation des yeux, du nez et de la gorge ; lésions cutanées au contact",
-        spill: "Oxygène à 100% : assurer et maintenir une ventilation maximale",
-        fire: "Tous agents disponibles. Pas d'eau sur lettre de consigne W",
-        other: "Risque de dépressurisation brutale"
-      },
-      6: {
-        inherent: "Matière toxique* pouvant provoquer la mort en cas d'inhalation, d'ingestion ou d'absorption cutanée",
-        aircraft: "Contamination par un liquide ou un solide toxique*",
-        occupants: "Toxicité aiguë : possibilité d'effets différés",
-        spill: "Oxygène à 100% ; assurer et maintenir une ventilation maximale ; Ne pas toucher sans gants",
-        fire: "Tous agents disponibles. Pas d'eau sur lettre de consigne W",
-        other: "Risque de dépressurisation brutale ; électricité minimale pour les lettres de consigne F ou H"
-      },
-      7: {
-        inherent: "Rayonnement émanant de colis brisés ou sans écran de protection",
-        aircraft: "Contamination par matière radioactive déversée",
-        occupants: "Exposition au rayonnement ; risque de contamination du personnel",
-        spill: "Ne pas déplacer les colis ; éviter tout contact",
-        fire: "Tous agents disponibles",
-        other: "Demander qu'un expert qualifié en radioactivité vienne à la rencontre de l'aéronef"
-      },
-      8: {
-        inherent: "Corrosif ; émanations causant une incapacité en cas d'inhalation ou de contact avec la peau",
-        aircraft: "Possibilité de dommages dus à la corrosion",
-        occupants: "Irritation des yeux, du nez et de la gorge ; lésions cutanées en cas de contact",
-        spill: "Oxygène à 100% ; assurer et maintenir une ventilation maximale ; Ne pas toucher sans gants",
-        fire: "Tous agents disponibles. Pas d'eau sur lettre de consigne W",
-        other: "Risque de dépressurisation brutale ; électricité minimale pour les lettres de consigne F ou H"
-      },
-      9: {
-        inherent: "Pas de danger inhérent général",
-        aircraft: "Danger indiqué par la ou les lettres de consigne",
-        occupants: "Danger indiqué par la ou les lettres de consigne",
-        spill: "Oxygène à 100% ; assurer et maintenir une ventilation maximale si lettre de consigne A",
-        fire: "Tous agents disponibles",
-        other: "Néant"
-      },
-      10: {
-        inherent: "Gaz inflammable ; risque élevé d'incendie en présence de n'importe quelle source d'inflammation",
-        aircraft: "Incendie et/ou explosion",
-        occupants: "Fumée, émanations et chaleur, plus danger indiqué par la ou les lettres de consigne",
-        spill: "Oxygène à 100% : assurer et maintenir une ventilation maximale, défense de fumer, électricité minimale",
-        fire: "Tous agents disponibles",
-        other: "Risque de dépressurisation brutale"
-      },
-      11: {
-        inherent: "Les matières infectieuses peuvent être dangereuses pour les hommes ou les animaux en cas d'inhalation, d'ingestion ou d'absorption par une muqueuse ou une plaie ouverte",
-        aircraft: "Contamination par une matière infectieuse",
-        occupants: "Infection différée chez l'homme ou chez l'animal",
-        spill: "Ne pas toucher ; ventilation et recyclage minimaux dans la zone touchée",
-        fire: "Tous agents disponibles. Pas d'eau sur lettre de consigne Y",
-        other: "Demander qu'un expert qualifié vienne à la rencontre de l'aéronef"
-      },
-      12: {
-        inherent: "Incendie, chaleur, fumée et vapeur toxique et inflammable",
-        aircraft: "Incendie et/ou explosion",
-        occupants: "Fumée, émanations et chaleur",
-        spill: "Oxygène à 100% ; assurer et maintenir une ventilation maximale",
-        fire: "Tous agents disponibles. Utiliser de l'eau s'il y en a",
-        other: "Risque de dépressurisation brutale ; envisager d'atterrir immédiatement"
-      }
-    };
-
-    const MANEX_LETTERS = {
-      A: "ANESTHESIQUE",
-      C: "CORROSIF",
-      E: "EXPLOSIF",
-      F: "INFLAMMABLE",
-      H: "HAUTEMENT INFLAMMABLE",
-      I: "IRRITANT, LACRYMOGENE",
-      L: "AUTRE DANGER FAIBLE OU NUL",
-      M: "MAGNETIQUE",
-      N: "INCOMMODANT",
-      P: "TOXIQUE*",
-      S: "COMBUSTION SPONTANEE OU PYROPHORIQUE",
-      W: "DEGAGE DES GAZ TOXIQUES* OU INFLAMMABLES SI HUMIDE",
-      X: "COMBURANT",
-      Y: "SELON LES CARACTERISTIQUES DE LA MATIERE INFECTIEUSE, L'AUTORITE NATIONALE COMPETENTE PEUT METTRE EN QUARANTAINE LES PERSONNES, LES ANIMAUX, LE FRET ET L AVION",
-      Z: "IL EST POSSIBLE QUE LE SYSTEME EXTINCTEUR D'INCENDIE DU COMPARTIMENT CARGO DE L'AVION NE PUISSE NI ETEINDRE NI CONTENIR L'INCENDIE. ENVISAGER D'ATTERRIR IMMEDIATEMENT"
-    };
-
-    // =========================================================================
-    // 3. STOCKAGE PERSISTANT INDEXEDDB (POUR PHOTOS & PDF)
-    // =========================================================================
-    const DB_NAME = "NotocReaderDB_v1";
-    const STORE_NAME = "documents";
-    let db = null;
-
-    let savedDocs = [];
-    let currentNotoc = null;
-    let currentAircraftType = null;
-    let currentPositions = [];
-    let activePosId = null;
-
-    function openDB() {
-      return new Promise((resolve, reject) => {
-        if (!window.indexedDB) { resolve(null); return; }
-        const req = indexedDB.open(DB_NAME, 1);
-        req.onupgradeneeded = (e) => {
-          const database = e.target.result;
-          if (!database.objectStoreNames.contains(STORE_NAME)) {
-            database.createObjectStore(STORE_NAME, { keyPath: "id" });
-          }
-        };
-        req.onsuccess = (e) => { db = e.target.result; resolve(db); };
-        req.onerror = () => reject(req.error);
-      });
-    }
-
-    function dbGetAll() {
-      return new Promise((resolve) => {
-        if (!db) { resolve([]); return; }
-        try {
-          const tx = db.transaction(STORE_NAME, "readonly");
-          const req = tx.objectStore(STORE_NAME).getAll();
-          req.onsuccess = () => {
-            const list = req.result || [];
-            list.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-            resolve(list);
-          };
-          req.onerror = () => resolve([]);
-        } catch { resolve([]); }
-      });
-    }
-
-    function dbPut(doc) {
-      return new Promise((resolve) => {
-        if (!db) { resolve(); return; }
-        try {
-          const tx = db.transaction(STORE_NAME, "readwrite");
-          tx.objectStore(STORE_NAME).put(doc);
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
-        } catch { resolve(); }
-      });
-    }
-
-    function dbDelete(id) {
-      return new Promise((resolve) => {
-        if (!db) { resolve(); return; }
-        try {
-          const tx = db.transaction(STORE_NAME, "readwrite");
-          tx.objectStore(STORE_NAME).delete(id);
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
-        } catch { resolve(); }
-      });
-    }
-
-    function dbClear() {
-      return new Promise((resolve) => {
-        if (!db) { resolve(); return; }
-        try {
-          const tx = db.transaction(STORE_NAME, "readwrite");
-          tx.objectStore(STORE_NAME).clear();
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
-        } catch { resolve(); }
-      });
-    }
-
-    // =========================================================================
-    // 4. TOASTS, ERREURS DÉTAILLÉES & UTILITAIRES
-    // =========================================================================
-    function showToast(message, type = "info") {
-      const container = document.getElementById("toast-container");
-      if (!container) return;
-      const styles = {
-        info: "bg-slate-900 text-white border-slate-700",
-        success: "bg-emerald-700 text-white border-emerald-600",
-        warning: "bg-amber-600 text-white border-amber-500",
-        error: "bg-red-700 text-white border-red-600"
-      };
-      const el = document.createElement("div");
-      el.className = `pointer-events-auto px-4 py-3 rounded-lg border shadow-lg text-xs sm:text-sm font-medium flex items-center justify-between gap-3 ${styles[type] || styles.info}`;
-      el.innerHTML = `<span>${message}</span><button type="button" onclick="this.parentElement.remove()" class="opacity-80 hover:opacity-100 font-bold">&times;</button>`;
-      container.appendChild(el);
-      setTimeout(() => { if (el.parentElement) el.remove(); }, 4500);
-    }
-
-    function showErrorBanner(title, detail) {
-      document.getElementById("analysis-error-title").textContent = title;
-      document.getElementById("analysis-error-detail").textContent = detail;
-      document.getElementById("analysis-error-banner").classList.remove("hidden");
-    }
-
-    function hideErrorBanner() {
-      document.getElementById("analysis-error-banner").classList.add("hidden");
-    }
-
-    function formatFileSize(bytes) {
-      if (!bytes || bytes < 1024) return `${bytes || 0} o`;
-      if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} Ko`;
-      return `${(bytes / (1024 * 1024)).toFixed(2)} Mo`;
-    }
-
-    function formatShortDate(ts) {
-      const d = new Date(ts || Date.now());
-      const dd = String(d.getDate()).padStart(2, "0");
-      const mm = String(d.getMonth() + 1).padStart(2, "0");
-      const yy = String(d.getFullYear()).slice(-2);
-      const hh = String(d.getHours()).padStart(2, "0");
-      const min = String(d.getMinutes()).padStart(2, "0");
-      return `${dd}/${mm}/${yy} ${hh}:${min}`;
-    }
-
-    // =========================================================================
-    // 5. GESTION DES DOCUMENTS ENREGISTRÉS
-    // =========================================================================
-    function addFiles(fileList, sourceLabel = "document") {
-      if (!fileList || fileList.length === 0) return;
-      Array.from(fileList).forEach((file) => {
-        const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-        const isImage = file.type.startsWith("image/");
-        if (!isPdf && !isImage) {
-          showToast(`Format non pris en charge : ${file.name}`, "warning");
-          return;
-        }
-        const reader = new FileReader();
-        reader.onload = async () => {
-          const dataUrl = reader.result;
-          const base64 = String(dataUrl).split(",")[1] || "";
-          const doc = {
-            id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-            name: file.name || (sourceLabel === "photo" ? `Photo_${Date.now()}.jpg` : "Document"),
-            size: file.size || 0,
-            mimeType: file.type || (isPdf ? "application/pdf" : "image/jpeg"),
-            source: sourceLabel,
-            addedAt: Date.now(),
-            dataUrl: isImage ? dataUrl : null,
-            base64,
-            selected: true
-          };
-          savedDocs.unshift(doc);
-          await dbPut(doc);
-          renderSavedDocs();
-        };
-        reader.readAsDataURL(file);
-      });
-    }
-
-    function renderSavedDocs() {
-      const card = document.getElementById("saved-docs-card");
-      const grid = document.getElementById("saved-docs-grid");
-      const btnAnalyze = document.getElementById("btn-analyze-selection");
-      const btnToggleAll = document.getElementById("btn-toggle-all");
-
-      if (!savedDocs || savedDocs.length === 0) {
-        card.classList.add("hidden");
-        grid.innerHTML = "";
-        return;
-      }
-
-      card.classList.remove("hidden");
-      const selectedCount = savedDocs.filter(d => d.selected).length;
-      const allSelected = selectedCount === savedDocs.length;
-
-      btnToggleAll.textContent = allSelected ? "Tout désélectionner" : "Tout sélectionner";
-      btnAnalyze.textContent = `Analyser la sélection (${selectedCount})`;
-      btnAnalyze.disabled = selectedCount === 0;
-
-      grid.innerHTML = savedDocs.map(doc => {
-        const isSel = Boolean(doc.selected);
-        return `
-          <div onclick="toggleDocSelection('${doc.id}')" class="rounded-lg border overflow-hidden bg-white cursor-pointer transition-all ${isSel ? 'border-slate-900 ring-1 ring-slate-900' : 'border-[#e2e8f0] opacity-75 hover:opacity-100'}">
-            <div class="relative h-32 bg-slate-100 flex items-center justify-center overflow-hidden border-b border-[#e2e8f0]">
-              ${doc.dataUrl
-                ? `<img src="${doc.dataUrl}" alt="${doc.name}" class="w-full h-full object-cover" />`
-                : `<div class="flex flex-col items-center justify-center text-slate-500">
-                     <svg class="w-8 h-8 text-red-600 mb-1" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                       <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
-                     </svg>
-                     <span class="text-[11px] font-mono font-bold text-slate-700">PDF</span>
-                   </div>`
-              }
-              <span class="absolute top-2 right-2 w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold border ${isSel ? 'bg-slate-900 text-white border-slate-900' : 'bg-white/90 text-transparent border-slate-400'}">
-                &#10003;
-              </span>
-            </div>
-            <div class="p-3 space-y-2">
-              <div>
-                <p class="text-xs font-bold text-slate-900 truncate" title="${doc.name}">${doc.name}</p>
-                <p class="text-[11px] text-slate-500 mt-0.5">${formatShortDate(doc.addedAt)} &middot; ${formatFileSize(doc.size)} &middot; ${doc.source}</p>
-              </div>
-              <button type="button" onclick="deleteSavedDoc('${doc.id}', event)" class="w-full py-1.5 rounded-md border border-[#e2e8f0] hover:border-red-200 hover:bg-red-50 text-[11px] font-semibold text-slate-600 hover:text-red-600 transition-colors flex items-center justify-center gap-1.5">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                </svg>
-                Supprimer
-              </button>
-            </div>
-          </div>
-        `;
-      }).join("");
-    }
-
-    async function toggleDocSelection(id) {
-      const doc = savedDocs.find(d => d.id === id);
-      if (!doc) return;
-      doc.selected = !doc.selected;
-      await dbPut(doc);
-      renderSavedDocs();
-    }
-
-    async function deleteSavedDoc(id, event) {
-      if (event) event.stopPropagation();
-      savedDocs = savedDocs.filter(d => d.id !== id);
-      await dbDelete(id);
-      renderSavedDocs();
-    }
-
-    async function toggleSelectAllDocs() {
-      const allSelected = savedDocs.every(d => d.selected);
-      for (const doc of savedDocs) {
-        doc.selected = !allSelected;
-        await dbPut(doc);
-      }
-      renderSavedDocs();
-    }
-
-    async function clearAllSavedDocs() {
-      savedDocs = [];
-      await dbClear();
-      hideErrorBanner();
-      renderSavedDocs();
-      showToast("Tous les documents enregistrés ont été supprimés.", "info");
-    }
-
-    // =========================================================================
-    // 6. ANALYSE MULTIMODALE GEMINI + GESTION D'ERREURS DÉTAILLÉE
+    // 6. ANALYSE MULTIMODALE GEMINI PAGE PAR PAGE + COMPRESSION + RETRY + FUSION
     // =========================================================================
     const NOTOC_SCHEMA = {
       type: "OBJECT",
+      required: ["header", "dangerous_goods", "other_special_load", "si", "total_ti", "dgsl_settings", "ovp_notes", "warnings"],
       properties: {
         header: {
           type: "OBJECT",
+          required: ["station", "flight", "date", "registration", "edition", "aircraft_hint"],
           properties: {
-            raw: { type: "STRING" },
             station: { type: "STRING" },
             flight: { type: "STRING" },
             date: { type: "STRING" },
             registration: { type: "STRING" },
-            edition: { type: "STRING" }
+            edition: { type: "STRING" },
+            aircraft_hint: { type: "STRING" }
           }
         },
-        totalTi: { type: "STRING" },
-        si: { type: "STRING" },
-        warnings: { type: "ARRAY", items: { type: "STRING" } },
-        dgslSettings: { type: "ARRAY", items: { type: "STRING" } },
-        ovp: { type: "ARRAY", items: { type: "STRING" } },
-        dangerousGoods: {
+        dangerous_goods: {
           type: "ARRAY",
           items: {
             type: "OBJECT",
+            required: ["no", "to", "pos", "imp", "pcs", "qty_ti", "un_id", "class_div", "pg", "sub_risk", "drill_code", "cao", "awb", "proper_shipping_name", "truncated"],
             properties: {
               no: { type: "STRING" },
-              dest: { type: "STRING" },
+              to: { type: "STRING" },
               pos: { type: "STRING" },
               imp: { type: "STRING" },
               pcs: { type: "STRING" },
-              qty: { type: "STRING" },
-              un: { type: "STRING" },
-              cls: { type: "STRING" },
+              qty_ti: { type: "STRING" },
+              un_id: { type: "STRING" },
+              class_div: { type: "STRING" },
               pg: { type: "STRING" },
-              sub: { type: "STRING" },
-              drill: { type: "STRING" },
+              sub_risk: { type: "STRING" },
+              drill_code: { type: "STRING" },
               cao: { type: "STRING" },
               awb: { type: "STRING" },
-              psn: { type: "STRING" },
+              proper_shipping_name: { type: "STRING" },
               truncated: { type: "BOOLEAN" }
             }
           }
         },
-        otherSpecialLoad: {
+        other_special_load: {
           type: "ARRAY",
           items: {
             type: "OBJECT",
+            required: ["no", "to", "pos", "imp", "pcs", "qty", "contents", "truncated"],
             properties: {
               no: { type: "STRING" },
-              dest: { type: "STRING" },
+              to: { type: "STRING" },
               pos: { type: "STRING" },
               imp: { type: "STRING" },
               pcs: { type: "STRING" },
               qty: { type: "STRING" },
-              info: { type: "STRING" }
+              contents: { type: "STRING" },
+              truncated: { type: "BOOLEAN" }
             }
           }
-        }
+        },
+        si: { type: "ARRAY", items: { type: "STRING" } },
+        total_ti: { type: "STRING" },
+        dgsl_settings: { type: "ARRAY", items: { type: "STRING" } },
+        ovp_notes: { type: "ARRAY", items: { type: "STRING" } },
+        warnings: { type: "ARRAY", items: { type: "STRING" } }
       }
     };
+
+    // Compression d'image sur canvas hors écran (max 1800px, JPEG 0.85) ; PDF envoyé tel quel
+    function prepareDocumentForGemini(doc) {
+      return new Promise((resolve) => {
+        if (!doc.dataUrl || doc.mimeType === "application/pdf") {
+          resolve({ mimeType: doc.mimeType || "application/pdf", data: doc.base64 });
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const maxDim = 1800;
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            if (w > maxDim || h > maxDim) {
+              const ratio = Math.min(maxDim / w, maxDim / h);
+              w = Math.round(w * ratio);
+              h = Math.round(h * ratio);
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.85);
+            resolve({ mimeType: "image/jpeg", data: jpegDataUrl.split(",")[1] || doc.base64 });
+          } catch {
+            resolve({ mimeType: doc.mimeType, data: doc.base64 });
+          }
+        };
+        img.onerror = () => resolve({ mimeType: doc.mimeType, data: doc.base64 });
+        img.src = doc.dataUrl;
+      });
+    }
+
+    function updateProgress(text, percent) {
+      const textEl = document.getElementById("analysis-loading-text");
+      const barEl = document.getElementById("analysis-progress-bar");
+      if (textEl) textEl.textContent = text;
+      if (barEl && typeof percent === "number") barEl.style.width = `${Math.min(100, Math.max(0, percent))}%`;
+    }
+
+    async function callGeminiPageWithRetry(docPart, pageIndex, totalPages, model, apiKey) {
+      const systemPrompt = `Tu es un transcripteur strict de NOTOC aéronautique.
+Règles impératives :
+1. Transcris TOUTES les lignes visibles sur cette page, SANS RIEN DEVINER NI OMETTRE.
+2. Remplis séparément chaque champ de header (station, flight, date, registration, edition, aircraft_hint) si présent sur cette page (sinon chaîne vide ""). Extrais l'immatriculation (ex: FGUOC, FGSPN, F-HRBA) même si elle apparaît dans un bandeau ou une ligne combinée.
+3. Extrais CHAQUE ligne de la section DANGEROUS GOODS dans dangerous_goods (numéro, destination to, position pos, IMP, colis pcs, quantité/TI qty_ti, UN/ID, classe/division, PG, risque subsidiaire, drill_code, CAO, AWB, désignation proper_shipping_name).
+4. Extrais CHAQUE ligne de la section OTHER SPECIAL LOAD dans other_special_load (numéro, to, pos, imp, pcs, qty, contents).
+5. Extrais si, total_ti, dgsl_settings, ovp_notes (lignes OVP / CONSOLIDATION / OVERPACK).
+6. Si une ligne est coupée ou partiellement illisible en haut/bas de capture, mets truncated=true sans rien inventer et signale-le dans warnings.`;
+
+      const payload = {
+        contents: [{
+          role: "user",
+          parts: [
+            { text: `Transcris intégralement cette page (${pageIndex + 1}/${totalPages}) de NOTOC au format JSON strict selon le schéma.` },
+            { inlineData: { mimeType: docPart.mimeType, data: docPart.data } }
+          ]
+        }],
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0,
+          maxOutputTokens: 8192,
+          responseSchema: NOTOC_SCHEMA
+        }
+      };
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const retryDelays = [3000, 6000];
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const resp = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        let data = null;
+        try { data = await resp.json(); } catch {}
+
+        if (resp.ok) {
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error(`Réponse vide sur le document ${pageIndex + 1}`);
+          return JSON.parse(text);
+        }
+
+        if ((resp.status === 503 || resp.status === 429) && attempt < 2) {
+          const waitMs = retryDelays[attempt];
+          updateProgress(`Document ${pageIndex + 1} / ${totalPages} — Serveur occupé (${resp.status}), nouvelle tentative dans ${waitMs / 1000}s...`);
+          await new Promise(r => setTimeout(r, waitMs));
+          updateProgress(`Analyse du document ${pageIndex + 1} / ${totalPages} (tentative ${attempt + 2}/3)...`);
+          continue;
+        }
+
+        const apiMsg = data?.error?.message || resp.statusText || "Erreur inconnue";
+        const apiStatus = data?.error?.status ? ` (${data.error.status})` : "";
+        const err = new Error(apiMsg);
+        err.httpCode = resp.status;
+        err.apiStatus = apiStatus;
+        throw err;
+      }
+    }
+
+    // Extraction d'une immatriculation F-XXXX même si fusionnée dans un autre champ d'en-tête
+    function extractRegistrationFallback(header) {
+      if (header.registration && header.registration.trim()) return header.registration.trim();
+      const combined = `${header.station || ""} ${header.flight || ""} ${header.date || ""} ${header.edition || ""} ${header.aircraft_hint || ""}`;
+      const match = combined.match(/\b(F-?[A-Z]{4})\b/i);
+      return match ? match[1].toUpperCase() : "";
+    }
+
+    function mergeNotocPages(pageResults) {
+      const merged = {
+        header: { station: "", flight: "", date: "", registration: "", edition: "", aircraft_hint: "" },
+        dangerous_goods: [],
+        other_special_load: [],
+        si: [],
+        total_ti: "",
+        dgsl_settings: [],
+        ovp_notes: [],
+        warnings: []
+      };
+
+      const dgByNo = new Map();
+      const oslByNo = new Map();
+      const siSet = new Set();
+      const dgslSet = new Set();
+      const ovpSet = new Set();
+      const warnSet = new Set();
+
+      const nonEmptyScore = (obj) => Object.values(obj || {}).filter(v => typeof v === "string" && v.trim() !== "").length;
+
+      pageResults.forEach((p) => {
+        if (!p) return;
+        const h = p.header || {};
+        ["station", "flight", "date", "registration", "edition", "aircraft_hint"].forEach(k => {
+          if (!merged.header[k] && h[k] && String(h[k]).trim()) {
+            merged.header[k] = String(h[k]).trim();
+          }
+        });
+
+        if (!merged.total_ti && p.total_ti && String(p.total_ti).trim()) {
+          merged.total_ti = String(p.total_ti).trim();
+        }
+
+        (p.dangerous_goods || []).forEach((item, idx) => {
+          const key = (item.no && String(item.no).trim()) ? String(item.no).trim() : `dg_${dgByNo.size}_${idx}`;
+          const existing = dgByNo.get(key);
+          if (!existing) {
+            dgByNo.set(key, item);
+          } else if (existing.truncated && !item.truncated) {
+            dgByNo.set(key, item);
+          } else if (existing.truncated === item.truncated && nonEmptyScore(item) > nonEmptyScore(existing)) {
+            dgByNo.set(key, item);
+          }
+        });
+
+        (p.other_special_load || []).forEach((item, idx) => {
+          const key = (item.no && String(item.no).trim()) ? String(item.no).trim() : `osl_${oslByNo.size}_${idx}`;
+          const existing = oslByNo.get(key);
+          if (!existing) {
+            oslByNo.set(key, item);
+          } else if (existing.truncated && !item.truncated) {
+            oslByNo.set(key, item);
+          } else if (existing.truncated === item.truncated && nonEmptyScore(item) > nonEmptyScore(existing)) {
+            oslByNo.set(key, item);
+          }
+        });
+
+        (p.si || []).forEach(s => { if (s && String(s).trim()) siSet.add(String(s).trim()); });
+        (p.dgsl_settings || []).forEach(s => { if (s && String(s).trim()) dgslSet.add(String(s).trim()); });
+        (p.ovp_notes || []).forEach(s => { if (s && String(s).trim()) ovpSet.add(String(s).trim()); });
+        (p.warnings || []).forEach(s => { if (s && String(s).trim()) warnSet.add(String(s).trim()); });
+      });
+
+      merged.header.registration = extractRegistrationFallback(merged.header);
+
+      const sortByNo = (a, b) => {
+        const na = parseInt(a.no, 10);
+        const nb = parseInt(b.no, 10);
+        if (!isNaN(na) && !isNaN(nb)) return na - nb;
+        return String(a.no || "").localeCompare(String(b.no || ""));
+      };
+
+      merged.dangerous_goods = Array.from(dgByNo.values()).sort(sortByNo);
+      merged.other_special_load = Array.from(oslByNo.values()).sort(sortByNo);
+      merged.si = Array.from(siSet);
+      merged.dgsl_settings = Array.from(dgslSet);
+      merged.ovp_notes = Array.from(ovpSet);
+      merged.warnings = Array.from(warnSet);
+
+      return merged;
+    }
 
     async function analyzeSelectedDocuments() {
       const selected = savedDocs.filter(d => d.selected);
@@ -981,62 +843,27 @@
       loadingEl.classList.remove("hidden");
       btn.disabled = true;
 
-      const systemPrompt = `Tu es un assistant strict de transcription NOTOC aéronautique.
-Règles impératives :
-1. Transcris la NOTOC ligne par ligne, SANS RIEN DEVINER NI COMPLÉTER.
-2. Si plusieurs photos/pages montrent des lignes en commun, déduplique-les (ne compte chaque numéro d'item qu'une seule fois).
-3. Extrais l'en-tête (escale, vol, date, immatriculation, édition), DANGEROUS GOODS, OTHER SPECIAL LOAD, SI, total T.I., DGSL SETTINGS et OVP.
-4. Si une ligne est coupée/illisible/tronquée, mets truncated=true sans inventer la suite et ajoute un avertissement dans warnings.
-5. Si des numéros d'items sont manquants entre deux pages, signale-le dans warnings sans rien inventer.`;
-
-      const parts = [
-        { text: `Transcris ces ${selected.length} document(s) NOTOC en respectant strictement le schéma JSON.` },
-        ...selected.map(doc => ({
-          inlineData: { mimeType: doc.mimeType, data: doc.base64 }
-        }))
-      ];
-
-      const payload = {
-        contents: [{ role: "user", parts }],
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseSchema: NOTOC_SCHEMA
-        }
-      };
-
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
       try {
-        const resp = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-
-        let data = null;
-        try { data = await resp.json(); } catch {}
-
-        if (!resp.ok) {
-          const apiMsg = data?.error?.message || resp.statusText || "Erreur inconnue";
-          const apiStatus = data?.error?.status ? ` (${data.error.status})` : "";
-          let hint = "";
-          if (resp.status === 400 || resp.status === 403) hint = " — Vérifiez que votre clé API Gemini est valide et activée.";
-          else if (resp.status === 429) hint = " — Quota dépassé, réessayez dans quelques instants ou changez de modèle.";
-          showErrorBanner(`Erreur API Gemini — HTTP ${resp.status}${apiStatus}`, `${apiMsg}${hint}`);
-          return;
+        const pageResults = [];
+        for (let i = 0; i < selected.length; i++) {
+          const pct = Math.round((i / selected.length) * 100);
+          updateProgress(`Analyse du document ${i + 1} / ${selected.length}...`, pct);
+          const prepared = await prepareDocumentForGemini(selected[i]);
+          const pageData = await callGeminiPageWithRetry(prepared, i, selected.length, model, apiKey);
+          pageResults.push(pageData);
         }
 
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!text) {
-          showErrorBanner("Réponse Gemini vide", "Le modèle n'a renvoyé aucun contenu exploitable. Vérifiez la lisibilité des documents.");
-          return;
-        }
-
-        const parsed = JSON.parse(text);
-        openAnalysisStep(parsed);
+        updateProgress("Fusion et déduplication des pages...", 100);
+        const merged = mergeNotocPages(pageResults);
+        openAnalysisStep(merged);
       } catch (err) {
-        showErrorBanner("Erreur réseau ou de traitement", err?.message || String(err));
+        const title = err.httpCode
+          ? `Erreur API Gemini — HTTP ${err.httpCode}${err.apiStatus || ""}`
+          : "Erreur lors de l'analyse Gemini";
+        let hint = "";
+        if (err.httpCode === 400 || err.httpCode === 403) hint = " — Vérifiez que votre clé API Gemini est valide et activée.";
+        else if (err.httpCode === 404) hint = " — Modèle introuvable : changez de modèle dans Clé API.";
+        showErrorBanner(title, `${err?.message || String(err)}${hint}`);
       } finally {
         loadingEl.classList.add("hidden");
         btn.disabled = false;
@@ -1046,13 +873,22 @@ Règles impératives :
     // =========================================================================
     // 7. DÉTECTION TYPE AVION & NAVIGATION ÉTAPE 1 / ÉTAPE 2
     // =========================================================================
-    function detectAircraftFromReg(registration) {
+    function detectAircraftType(registration, notocData) {
       const reg = String(registration || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
       if (reg.startsWith("FHR")) return "B787-9";
       if (reg.startsWith("FHT") || reg.startsWith("FHU")) return "A350-900";
       if (reg.startsWith("FGSP")) return "B777-200";
       if (reg.startsWith("FGSQ") || reg.startsWith("FGZN")) return "B777-300";
       if (reg.startsWith("FGUO")) return "B777F";
+
+      // Vérifier si des positions pont principal en lettres (A-T) sont présentes -> B777F
+      const allPos = [
+        ...(notocData?.dangerous_goods || []).map(i => i.pos),
+        ...(notocData?.other_special_load || []).map(i => i.pos)
+      ];
+      if (allPos.some(p => /^[A-T]([LR])?$/i.test(String(p || "").trim()))) {
+        return "B777F";
+      }
       return null;
     }
 
@@ -1074,7 +910,7 @@ Règles impératives :
       document.getElementById("s2-date").textContent = h.date || "--";
       document.getElementById("s2-reg").textContent = h.registration || "--";
       document.getElementById("s2-edno").textContent = h.edition || "--";
-      document.getElementById("s2-total-ti").textContent = notocData.totalTi || "--";
+      document.getElementById("s2-total-ti").textContent = notocData.total_ti || "--";
 
       const warnBox = document.getElementById("s2-warnings");
       const warnings = notocData.warnings || [];
@@ -1087,7 +923,7 @@ Règles impératives :
 
       renderFullNotocTable();
 
-      const detected = detectAircraftFromReg(h.registration);
+      const detected = detectAircraftType(h.registration, notocData);
       const doubtBanner = document.getElementById("aircraft-doubt-banner");
       const mainGrid = document.getElementById("analysis-main-grid");
 
@@ -1120,9 +956,9 @@ Règles impératives :
     // 8. POSITIONS, PROFILS SVG (5 TYPES AVIONS) & FICHES MANEX A
     // =========================================================================
     function buildPositionsAndRender() {
-      const dgList = currentNotoc.dangerousGoods || [];
-      const oslList = currentNotoc.otherSpecialLoad || [];
-      const dgslList = currentNotoc.dgslSettings || [];
+      const dgList = currentNotoc.dangerous_goods || [];
+      const oslList = currentNotoc.other_special_load || [];
+      const dgslList = currentNotoc.dgsl_settings || [];
 
       const posMap = new Map();
       const ensurePos = (id) => {
@@ -1451,31 +1287,31 @@ Règles impératives :
       if (p.dg.length > 0) {
         const drillsShown = new Set();
         p.dg.forEach(item => {
-          const ovpMatches = (currentNotoc.ovp || []).filter(o => o.startsWith(String(item.no).padStart(2, "0") + " "));
+          const ovpMatches = (currentNotoc.ovp_notes || []).filter(o => o.startsWith(String(item.no).padStart(2, "0") + " "));
           html += `
             <div class="p-3 rounded-lg bg-white border border-red-200 space-y-1.5">
               <div class="flex items-center justify-between gap-2">
-                <span class="font-mono text-xs font-bold text-slate-900">Item #${item.no || "--"} • ${item.un || "--"}</span>
+                <span class="font-mono text-xs font-bold text-slate-900">Item #${item.no || "--"} • ${item.un_id || "--"}</span>
                 <div class="flex items-center gap-1">
                   ${item.cao ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-mono text-[10px] font-bold">${item.cao}</span>` : ""}
-                  <span class="px-2 py-0.5 rounded bg-red-600 text-white font-mono text-xs font-bold">${item.drill || "Pas de drill code"}</span>
+                  <span class="px-2 py-0.5 rounded bg-red-600 text-white font-mono text-xs font-bold">${item.drill_code || "Pas de drill code"}</span>
                 </div>
               </div>
-              <div class="text-xs font-semibold text-slate-800">${item.psn || "--"}</div>
+              <div class="text-xs font-semibold text-slate-800">${item.proper_shipping_name || "--"}</div>
               <div class="grid grid-cols-2 gap-1 text-[11px] font-mono text-slate-600 pt-1">
-                <div>Dest. : <strong class="text-slate-900">${item.dest || "—"}</strong></div>
+                <div>Dest. : <strong class="text-slate-900">${item.to || "—"}</strong></div>
                 <div>IMP : <strong class="text-slate-900">${item.imp || "—"}</strong></div>
                 <div>Colis : <strong class="text-slate-900">${item.pcs || "—"}</strong></div>
-                <div>Qté/TI : <strong class="text-slate-900">${item.qty || "—"}</strong></div>
-                <div>Cl. / PG : <strong class="text-slate-900">${item.cls || "—"} / ${item.pg || "—"}</strong></div>
-                <div>Sub. : <strong class="text-slate-900">${item.sub || "—"}</strong></div>
+                <div>Qté/TI : <strong class="text-slate-900">${item.qty_ti || "—"}</strong></div>
+                <div>Cl. / PG : <strong class="text-slate-900">${item.class_div || "—"} / ${item.pg || "—"}</strong></div>
+                <div>Sub. : <strong class="text-slate-900">${item.sub_risk || "—"}</strong></div>
                 <div class="col-span-2">LTA : <strong class="text-slate-900">${item.awb || "—"}</strong></div>
                 ${ovpMatches.length ? `<div class="col-span-2 text-blue-700">OVP : ${ovpMatches.join(", ")}</div>` : ""}
               </div>
               ${item.truncated ? `<div class="p-2 rounded bg-amber-50 border border-amber-300 text-[11px] text-amber-900"><strong>Ligne tronquée :</strong> fin de ligne coupée/estompée sur la capture, non complétée.</div>` : ""}
             </div>
           `;
-          if (item.drill) drillsShown.add(item.drill);
+          if (item.drill_code) drillsShown.add(item.drill_code);
         });
         drillsShown.forEach(dc => { html += buildManexCardHtml(dc); });
       }
@@ -1489,8 +1325,8 @@ Règles impératives :
               <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-[#e2e8f0] font-mono text-[10px]">Pas de drill code</span>
             </div>
             <div class="grid grid-cols-2 gap-1 text-[11px] font-mono text-slate-600">
-              <div>Dest. : <strong class="text-slate-900">${item.dest || "—"}</strong></div>
-              <div>Mention : <strong class="text-slate-900">${item.info || "—"}</strong></div>
+              <div>Dest. : <strong class="text-slate-900">${item.to || "—"}</strong></div>
+              <div>Contenu : <strong class="text-slate-900">${item.contents || "—"}</strong></div>
               <div>Colis : <strong class="text-slate-900">${item.pcs || "—"}</strong></div>
               <div>Qté : <strong class="text-slate-900">${item.qty || "—"}</strong></div>
             </div>
@@ -1510,50 +1346,51 @@ Règles impératives :
 
     function renderFullNotocTable() {
       const h = currentNotoc.header || {};
-      document.getElementById("full-raw-header").textContent = h.raw || `${h.station || ""} ${h.flight || ""} ${h.date || ""} ${h.registration || ""} ${h.edition || ""}`.trim() || "En-tête non renseigné";
+      document.getElementById("full-raw-header").textContent = `${h.station || ""} ${h.flight || ""} ${h.date || ""} ${h.registration || ""} ${h.edition || ""}`.trim() || "En-tête non renseigné";
 
       const dgBody = document.getElementById("full-dg-tbody");
-      const dg = currentNotoc.dangerousGoods || [];
+      const dg = currentNotoc.dangerous_goods || [];
       dgBody.innerHTML = dg.length > 0 ? dg.map(i => `
         <tr class="hover:bg-slate-50 cursor-pointer" onclick="selectPosition('${String(i.pos || "").toUpperCase()}')">
           <td class="py-2 px-3 font-bold">${i.no || "—"}${i.truncated ? "*" : ""}</td>
-          <td class="py-2 px-3">${i.dest || "—"}</td>
+          <td class="py-2 px-3">${i.to || "—"}</td>
           <td class="py-2 px-3 font-bold text-red-700">${i.pos || "—"}</td>
           <td class="py-2 px-3">${i.imp || "—"}</td>
           <td class="py-2 px-3">${i.pcs || "—"}</td>
-          <td class="py-2 px-3">${i.qty || "—"}</td>
-          <td class="py-2 px-3 font-semibold">${i.un || "—"}</td>
-          <td class="py-2 px-3">${i.cls || "—"}</td>
+          <td class="py-2 px-3">${i.qty_ti || "—"}</td>
+          <td class="py-2 px-3 font-semibold">${i.un_id || "—"}</td>
+          <td class="py-2 px-3">${i.class_div || "—"}</td>
           <td class="py-2 px-3">${i.pg || "—"}</td>
-          <td class="py-2 px-3">${i.sub || "—"}</td>
-          <td class="py-2 px-3 font-bold text-red-700">${i.drill || "Pas de drill code"}</td>
+          <td class="py-2 px-3">${i.sub_risk || "—"}</td>
+          <td class="py-2 px-3 font-bold text-red-700">${i.drill_code || "Pas de drill code"}</td>
           <td class="py-2 px-3 font-bold text-amber-700">${i.cao || "—"}</td>
           <td class="py-2 px-3">${i.awb || "—"}</td>
-          <td class="py-2 px-3 font-sans">${i.psn || "—"}${i.truncated ? ' <span class="text-amber-700 text-[10px] font-semibold">(tronquée)</span>' : ""}</td>
+          <td class="py-2 px-3 font-sans">${i.proper_shipping_name || "—"}${i.truncated ? ' <span class="text-amber-700 text-[10px] font-semibold">(tronquée)</span>' : ""}</td>
         </tr>
       `).join("") : `<tr><td colspan="14" class="py-4 px-3 text-center text-slate-500 font-sans">Aucune marchandise dangereuse transcrite.</td></tr>`;
 
       const oslBody = document.getElementById("full-osl-tbody");
-      const osl = currentNotoc.otherSpecialLoad || [];
+      const osl = currentNotoc.other_special_load || [];
       oslBody.innerHTML = osl.length > 0 ? osl.map(i => `
         <tr class="hover:bg-slate-50 cursor-pointer" onclick="selectPosition('${String(i.pos || "").toUpperCase()}')">
           <td class="py-2 px-3 font-bold">${i.no || "—"}</td>
-          <td class="py-2 px-3">${i.dest || "—"}</td>
+          <td class="py-2 px-3">${i.to || "—"}</td>
           <td class="py-2 px-3 font-bold text-orange-700">${i.pos || "—"}</td>
           <td class="py-2 px-3">${i.imp || "—"}</td>
           <td class="py-2 px-3">${i.pcs || "—"}</td>
           <td class="py-2 px-3">${i.qty || "—"}</td>
-          <td class="py-2 px-3">${i.info || "—"}</td>
+          <td class="py-2 px-3">${i.contents || "—"}</td>
           <td class="py-2 px-3 text-slate-500">Pas de drill code</td>
         </tr>
       `).join("") : `<tr><td colspan="8" class="py-4 px-3 text-center text-slate-500 font-sans">Aucun chargement spécial transcrit.</td></tr>`;
 
-      document.getElementById("full-si-box").textContent = currentNotoc.si || `TOTAL T.I. : ${currentNotoc.totalTi || "—"}`;
-      document.getElementById("full-dgsl-box").innerHTML = (currentNotoc.dgslSettings || []).length > 0
-        ? currentNotoc.dgslSettings.map(s => `<div>${s}</div>`).join("")
+      const siLines = (currentNotoc.si || []).length > 0 ? currentNotoc.si.join("\n") : "";
+      document.getElementById("full-si-box").textContent = `TOTAL T.I. : ${currentNotoc.total_ti || "—"}${siLines ? "\n" + siLines : ""}`;
+      document.getElementById("full-dgsl-box").innerHTML = (currentNotoc.dgsl_settings || []).length > 0
+        ? currentNotoc.dgsl_settings.map(s => `<div>${s}</div>`).join("")
         : `<span class="text-slate-400">Aucun</span>`;
-      document.getElementById("full-ovp-box").innerHTML = (currentNotoc.ovp || []).length > 0
-        ? currentNotoc.ovp.map(o => `<div>${o}</div>`).join("")
+      document.getElementById("full-ovp-box").innerHTML = (currentNotoc.ovp_notes || []).length > 0
+        ? currentNotoc.ovp_notes.map(o => `<div>${o}</div>`).join("")
         : `<span class="text-slate-400">Aucun</span>`;
     }
 
