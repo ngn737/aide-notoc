@@ -1,0 +1,1478 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aide à la lecture NOTOC</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            surface: '#f5f6f8',
+            borderline: '#e2e5e9',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #f5f6f8;
+      color: #111827;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .card {
+      background-color: #ffffff;
+      border: 1px solid #e2e5e9;
+      border-radius: 10px;
+    }
+    .svg-tag {
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+    .svg-tag:hover rect.tag-bg {
+      filter: brightness(0.95);
+    }
+    .svg-tag.active rect.tag-bg {
+      stroke-width: 2.5;
+      filter: drop-shadow(0 0 5px rgba(37, 99, 235, 0.45));
+    }
+    .drop-active {
+      border-color: #2563eb !important;
+      background-color: #eff6ff !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <!-- Conteneur de notifications (sans alert/confirm) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- ÉTAPE 1 : ÉCRAN D'ACCUEIL — IMPORT ET DOCUMENTS ENREGISTRÉS           -->
+  <!-- ===================================================================== -->
+  <div id="step-1" class="flex-1 w-full max-w-[860px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-5">
+
+    <!-- 1. Carte d'en-tête -->
+    <header class="card p-6 sm:p-7">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">AIDE À LA LECTURE NOTOC</p>
+      <h1 class="text-2xl sm:text-[26px] font-extrabold tracking-tight text-slate-900 mt-1.5">Commencez par fournir la NOTOC</h1>
+      <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+        Importez un ou plusieurs PDF ou captures, ou prenez la NOTOC en plusieurs photos. Les lignes visibles sur plusieurs photos ne sont comptées qu'une fois. Ne remplace ni l'IATA DGR ni le MANEX.
+      </p>
+    </header>
+
+    <!-- 2. Carte d'importation (2 colonnes égales, empilées sur mobile) -->
+    <section class="card p-5 sm:p-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- Encadré gauche : Importer des documents -->
+        <div id="drop-zone" class="relative rounded-[10px] border border-dashed border-[#cbd2da] hover:border-slate-400 bg-white hover:bg-slate-50/70 transition-colors p-6 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer">
+          <input type="file" id="file-import-input" accept="image/*,.pdf" multiple class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" aria-label="Importer des documents" />
+          <div class="w-10 h-10 rounded-lg bg-slate-100 border border-[#e2e5e9] flex items-center justify-center text-slate-700 mb-3">
+            <!-- Icône fichier + flèche -->
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14 2v6h6M12 18v-6m0 0l-3 3m3-3l3 3"/>
+            </svg>
+          </div>
+          <span class="text-sm font-bold text-slate-900">Importer des documents</span>
+          <span class="text-xs text-slate-500 mt-1">PDF, PNG, JPG — plusieurs à la fois, ou glisser-déposer ici</span>
+        </div>
+
+        <!-- Encadré droit : Prendre une photo -->
+        <div class="relative rounded-[10px] border border-dashed border-[#cbd2da] hover:border-slate-400 bg-white hover:bg-slate-50/70 transition-colors p-6 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer">
+          <input type="file" id="photo-capture-input" accept="image/*" capture="environment" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" aria-label="Prendre une photo" />
+          <div class="w-10 h-10 rounded-lg bg-slate-100 border border-[#e2e5e9] flex items-center justify-center text-slate-700 mb-3">
+            <!-- Icône appareil photo -->
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h2l2-2h6l2 2h2a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+              <circle cx="12" cy="13" r="3.5"/>
+            </svg>
+          </div>
+          <span class="text-sm font-bold text-slate-900">Prendre une photo</span>
+          <span class="text-xs text-slate-500 mt-1">Vous pourrez en ajouter d'autres ensuite</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Carte PHOTOS ET DOCUMENTS ENREGISTRÉS (affichée si >= 1 document) -->
+    <section id="saved-docs-card" class="hidden card p-5 sm:p-6 space-y-4">
+      <div>
+        <h2 class="text-xs font-extrabold uppercase tracking-[0.06em] text-slate-900">PHOTOS ET DOCUMENTS ENREGISTRÉS</h2>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1">
+          Les NOTOC prises en photo ou importées restent ici. Touchez-en plusieurs pour les analyser ensemble : chaque analyse repart de zéro.
+        </p>
+      </div>
+
+      <!-- Grille de miniatures -->
+      <div id="saved-docs-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5"></div>
+
+      <!-- Barre de chargement pendant l'analyse IA -->
+      <div id="analysis-loading" class="hidden rounded-lg bg-blue-50 border border-blue-200 p-3.5 flex items-center gap-3 text-xs sm:text-sm text-blue-900">
+        <svg class="w-5 h-5 text-blue-600 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+        </svg>
+        <span id="analysis-loading-text">Transcription ligne par ligne et analyse multimodale en cours...</span>
+      </div>
+
+      <!-- Barre d'actions -->
+      <div class="pt-3 border-t border-[#e2e5e9] flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="btn-toggle-all" onclick="toggleSelectAllDocs()" class="px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-[#e2e5e9] transition-colors">
+            Tout désélectionner
+          </button>
+          <button type="button" onclick="clearAllSavedDocs()" class="px-3 py-2 rounded-lg text-xs font-semibold text-red-600 bg-white hover:bg-red-50 border border-[#e2e5e9] hover:border-red-200 transition-colors">
+            Tout effacer
+          </button>
+        </div>
+        <button type="button" id="btn-analyze-selection" onclick="analyzeSelectedDocuments()" class="px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+          Analyser la sélection (0)
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- ÉTAPE 2 : VUE D'ANALYSE INTERACTIVE NOTOC                             -->
+  <!-- ===================================================================== -->
+  <div id="step-2" class="hidden flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+
+    <!-- Barre supérieure : Retour + En-tête vol + Sélecteur avion -->
+    <div class="card p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="button" onclick="goBackToDocuments()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200/80 border border-[#e2e5e9] transition-colors">
+            &larr; Retour aux documents
+          </button>
+          <div class="flex flex-wrap items-center gap-2 font-mono text-xs sm:text-sm">
+            <span class="px-2 py-0.5 rounded bg-slate-900 text-white font-bold" id="s2-flight">--</span>
+            <span class="text-slate-700 font-semibold" id="s2-station">--</span>
+            <span class="text-slate-400">|</span>
+            <span class="text-slate-600" id="s2-date">--</span>
+            <span class="text-slate-400">|</span>
+            <span class="font-bold text-blue-700" id="s2-reg">--</span>
+            <span class="text-slate-400">|</span>
+            <span class="text-slate-600" id="s2-edno">--</span>
+          </div>
+        </div>
+
+        <!-- Sélecteur manuel de type avion -->
+        <div class="flex flex-wrap items-center gap-2">
+          <label for="aircraft-type-select" class="text-xs font-semibold text-slate-600">Type avion :</label>
+          <select id="aircraft-type-select" onchange="onManualAircraftChange(this.value)" class="px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold text-slate-900 bg-white border border-[#cbd2da] focus:border-slate-900 outline-none">
+            <option value="B787-9">B787-9</option>
+            <option value="A350-900">A350-900</option>
+            <option value="B777-200">B777-200</option>
+            <option value="B777-300">B777-300</option>
+            <option value="B777F">B777F</option>
+          </select>
+          <span class="font-mono text-xs px-2.5 py-1.5 rounded-lg bg-slate-100 border border-[#e2e5e9] text-slate-700">
+            TOTAL T.I. : <strong id="s2-total-ti">--</strong>
+          </span>
+        </div>
+      </div>
+
+      <!-- Bandeau de choix si type avion inconnu ou douteux -->
+      <div id="aircraft-doubt-banner" class="hidden rounded-lg bg-amber-50 border border-amber-300 p-4 space-y-2.5">
+        <div class="text-xs sm:text-sm font-bold text-amber-900">
+          Immatriculation non reconnue ou doute sur le type avion — choisissez le type avion pour afficher le profil :
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="confirmAircraftType('B787-9')" class="px-3 py-1.5 rounded-lg font-mono text-xs font-bold bg-white hover:bg-slate-900 hover:text-white border border-amber-400 text-slate-900 transition-colors">B787-9 (F-HR)</button>
+          <button type="button" onclick="confirmAircraftType('A350-900')" class="px-3 py-1.5 rounded-lg font-mono text-xs font-bold bg-white hover:bg-slate-900 hover:text-white border border-amber-400 text-slate-900 transition-colors">A350-900 (F-HT / F-HU)</button>
+          <button type="button" onclick="confirmAircraftType('B777-200')" class="px-3 py-1.5 rounded-lg font-mono text-xs font-bold bg-white hover:bg-slate-900 hover:text-white border border-amber-400 text-slate-900 transition-colors">B777-200 (F-GSP)</button>
+          <button type="button" onclick="confirmAircraftType('B777-300')" class="px-3 py-1.5 rounded-lg font-mono text-xs font-bold bg-white hover:bg-slate-900 hover:text-white border border-amber-400 text-slate-900 transition-colors">B777-300 (F-GSQ / F-GZN)</button>
+          <button type="button" onclick="confirmAircraftType('B777F')" class="px-3 py-1.5 rounded-lg font-mono text-xs font-bold bg-white hover:bg-slate-900 hover:text-white border border-amber-400 text-slate-900 transition-colors">B777F (F-GUO)</button>
+        </div>
+      </div>
+
+      <!-- Bandeau d'avertissements documentaires (pages manquantes, lignes tronquées, remarques) -->
+      <div id="s2-warnings" class="hidden rounded-lg bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 space-y-1"></div>
+
+      <!-- Légende -->
+      <div class="flex flex-wrap items-center gap-3 text-xs pt-1 border-t border-[#e2e5e9]">
+        <span class="text-slate-500 font-semibold">Légende :</span>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-red-50 border border-red-300 text-red-700 font-semibold">
+          <span class="w-2.5 h-2.5 rounded-sm bg-red-600"></span> Marchandise Dangereuse (DG)
+        </span>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-orange-50 border border-orange-300 text-orange-700 font-semibold">
+          <span class="w-2.5 h-2.5 rounded-sm bg-orange-500"></span> Chargement spécial (Other Special Load)
+        </span>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-orange-50/50 border border-dashed border-orange-400 text-orange-700 font-medium">
+          <span class="w-2.5 h-2.5 rounded-sm border border-dashed border-orange-500 bg-orange-100"></span> DGSL SETTINGS uniquement
+        </span>
+      </div>
+    </div>
+
+    <!-- Zone principale : Profil SVG + Fiche détaillée de la position -->
+    <div id="analysis-main-grid" class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+
+      <!-- Colonne gauche : Profil SVG interactif -->
+      <section class="xl:col-span-8 card p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900" id="svg-section-title">Profil de côté — --</h2>
+            <p class="text-xs text-slate-500">Cliquez sur une étiquette reliée à l'avion ou sur un bouton ci-dessous pour ouvrir la fiche de la position.</p>
+          </div>
+        </div>
+
+        <!-- Conteneur SVG scrollable horizontalement sur très petit écran -->
+        <div class="w-full overflow-x-auto rounded-lg bg-[#f8fafc] border border-[#e2e5e9] p-2">
+          <svg id="aircraft-svg" viewBox="0 0 1120 430" class="w-full min-w-[760px] h-auto select-none" role="img" aria-label="Profil de côté interactif de l'avion"></svg>
+        </div>
+
+        <!-- Accès rapide par position -->
+        <div class="space-y-2">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Positions chargées :</div>
+          <div id="quick-pos-buttons" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </section>
+
+      <!-- Colonne droite : Fiche détaillée de la position -->
+      <aside class="xl:col-span-4 card overflow-hidden xl:sticky xl:top-5">
+        <div class="p-4 border-b border-[#e2e5e9] bg-slate-50/80">
+          <div class="flex items-center gap-2">
+            <span id="drawer-pos-badge" class="font-mono text-sm font-extrabold px-2.5 py-0.5 rounded-md bg-slate-200 text-slate-800">--</span>
+            <span id="drawer-type-label" class="text-xs font-bold text-slate-700">Sélectionnez une position</span>
+          </div>
+          <p id="drawer-location" class="text-xs text-slate-500 mt-1">--</p>
+        </div>
+        <div id="drawer-body" class="p-4 space-y-3.5 max-h-[72vh] overflow-y-auto text-xs sm:text-sm">
+          <p class="text-slate-500">Cliquez sur une position du schéma pour afficher le détail des items et les consignes MANEX A.</p>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Tableau complet du document, repliable -->
+    <section class="card overflow-hidden">
+      <details class="group">
+        <summary class="list-none cursor-pointer p-4 sm:p-5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900">Tableau complet du document NOTOC (repliable)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Transcription intégrale : en-tête, Dangerous Goods, Other Special Load, SI, Total T.I., DGSL Settings et OVP.</p>
+          </div>
+          <svg class="w-5 h-5 text-slate-400 transition-transform duration-200 group-open:rotate-180 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </summary>
+
+        <div class="border-t border-[#e2e5e9] p-4 sm:p-5 space-y-6 bg-slate-50/40">
+          <!-- En-tête brut -->
+          <div id="full-raw-header" class="p-3 rounded-lg bg-white border border-[#e2e5e9] font-mono text-xs text-slate-800 font-semibold"></div>
+
+          <!-- Tableau DANGEROUS GOODS -->
+          <div class="space-y-2">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-red-700">DANGEROUS GOODS</h3>
+            <div class="overflow-x-auto rounded-lg border border-[#e2e5e9] bg-white">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-slate-50 text-slate-600 font-mono uppercase text-[11px] border-b border-[#e2e5e9]">
+                    <th class="py-2.5 px-3">N°</th>
+                    <th class="py-2.5 px-3">Dest.</th>
+                    <th class="py-2.5 px-3">Pos.</th>
+                    <th class="py-2.5 px-3">IMP</th>
+                    <th class="py-2.5 px-3">Colis</th>
+                    <th class="py-2.5 px-3">Qté/TI</th>
+                    <th class="py-2.5 px-3">UN/ID</th>
+                    <th class="py-2.5 px-3">Cl.</th>
+                    <th class="py-2.5 px-3">PG</th>
+                    <th class="py-2.5 px-3">Sub.</th>
+                    <th class="py-2.5 px-3">Drill</th>
+                    <th class="py-2.5 px-3">CAO</th>
+                    <th class="py-2.5 px-3">LTA</th>
+                    <th class="py-2.5 px-3">Désignation</th>
+                  </tr>
+                </thead>
+                <tbody id="full-dg-tbody" class="divide-y divide-[#e2e5e9] font-mono"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tableau OTHER SPECIAL LOAD -->
+          <div class="space-y-2">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-orange-700">OTHER SPECIAL LOAD</h3>
+            <div class="overflow-x-auto rounded-lg border border-[#e2e5e9] bg-white">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-slate-50 text-slate-600 font-mono uppercase text-[11px] border-b border-[#e2e5e9]">
+                    <th class="py-2.5 px-3">N°</th>
+                    <th class="py-2.5 px-3">Dest.</th>
+                    <th class="py-2.5 px-3">Pos.</th>
+                    <th class="py-2.5 px-3">IMP</th>
+                    <th class="py-2.5 px-3">Colis</th>
+                    <th class="py-2.5 px-3">Quantité</th>
+                    <th class="py-2.5 px-3">Mention / UN / Temp.</th>
+                    <th class="py-2.5 px-3">Drill Code</th>
+                  </tr>
+                </thead>
+                <tbody id="full-osl-tbody" class="divide-y divide-[#e2e5e9] font-mono"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- SI, DGSL SETTINGS & OVP -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs font-mono">
+            <div class="p-3.5 rounded-lg bg-white border border-[#e2e5e9] space-y-1.5">
+              <div class="font-bold text-slate-900 uppercase">SI &amp; TOTAL T.I.</div>
+              <div id="full-si-box" class="text-slate-700 whitespace-pre-line"></div>
+            </div>
+            <div class="p-3.5 rounded-lg bg-white border border-[#e2e5e9] space-y-1.5">
+              <div class="font-bold text-slate-900 uppercase">DGSL SETTINGS</div>
+              <div id="full-dgsl-box" class="text-slate-700 space-y-0.5"></div>
+            </div>
+            <div class="p-3.5 rounded-lg bg-white border border-[#e2e5e9] space-y-1.5">
+              <div class="font-bold text-slate-900 uppercase">OVP</div>
+              <div id="full-ovp-box" class="grid grid-cols-2 gap-x-3 gap-y-0.5 text-slate-700"></div>
+            </div>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- Bandeau permanent : Points à vérifier & Rappel réglementaire -->
+    <section class="card p-4 sm:p-5 space-y-2 text-xs text-slate-600">
+      <div class="font-bold text-slate-900">Points à vérifier systématiquement :</div>
+      <ul class="list-disc list-inside space-y-1">
+        <li>Limites de quantité, exigences de ventilation et règles de séparation / incompatibilités : <strong class="text-slate-900">à vérifier MANEX</strong>.</li>
+        <li>Signature de la NOTOC par le Commandant de Bord et vérification de l'intégralité des pages du document original.</li>
+      </ul>
+      <p class="pt-2 border-t border-[#e2e5e9] text-slate-500">
+        <strong class="text-slate-800">Rappel :</strong> cet outil est une aide à la lecture qui ne remplace ni l'<strong>IATA DGR</strong> ni le <strong>MANEX</strong>.
+      </p>
+    </section>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT : STOCKAGE INDEXEDDB, GEMINI API, MANEX A, 5 PROFILS SVG   -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. RÉFÉRENTIEL EXACT MANEX A (TEXTES INTÉGRAUX NON MODIFIÉS)
+    // =========================================================================
+    const MANEX_DRILL_NUMBERS = {
+      1: {
+        inherent: "Explosion pouvant causer une défaillance structurale",
+        aircraft: "Incendie et/ou explosion",
+        occupants: "Danger indiqué par la ou les lettres de consigne",
+        spill: "Oxygène à 100% : défense de fumer",
+        fire: "Tous agents disponibles. Procédure anti-incendie standard",
+        other: "Risque de dépressurisation brutale"
+      },
+      2: {
+        inherent: "Gaz, non-inflammable, pression dangereuse en cas d'incendie",
+        aircraft: "Minime",
+        occupants: "Danger indiqué par la ou les lettres de consigne",
+        spill: "Oxygène à 100% : assurer et maintenir une ventilation maximale pour les lettres de consigne A, I ou P",
+        fire: "Tous agents disponibles. Procédure anti-incendie standard",
+        other: "Risque de dépressurisation brutale"
+      },
+      3: {
+        inherent: "Liquide ou solide inflammable",
+        aircraft: "Incendie et/ou explosion",
+        occupants: "Fumée, émanations et chaleur, plus danger indiqué par la ou les lettres de consigne",
+        spill: "Oxygène à 100% : assurer et maintenir une ventilation maximale, défense de fumer, électricité minimale",
+        fire: "Tous agents disponibles. Pas d'eau sur lettre de consigne W",
+        other: "Risque de dépressurisation brutale"
+      },
+      4: {
+        inherent: "Combustion spontanée ou propriétés pyrophoriques en présence d'air",
+        aircraft: "Incendie et/ou explosion",
+        occupants: "Fumée, émanations et chaleur, plus danger indiqué par la ou les lettres de consigne",
+        spill: "Oxygène à 100% : assurer et maintenir une ventilation maximale",
+        fire: "Tous agents disponibles. Pas d'eau sur lettre de consigne W",
+        other: "Risque de dépressurisation brutale ; électricité minimale pour les lettres de consigne F ou H"
+      },
+      5: {
+        inherent: "Comburant risquant d'enflammer d'autres matières et d'exploser dans la chaleur d'un incendie",
+        aircraft: "Incendie et/ou explosion, possibilité de corrosion",
+        occupants: "Irritation des yeux, du nez et de la gorge ; lésions cutanées au contact",
+        spill: "Oxygène à 100% : assurer et maintenir une ventilation maximale",
+        fire: "Tous agents disponibles. Pas d'eau sur lettre de consigne W",
+        other: "Risque de dépressurisation brutale"
+      },
+      6: {
+        inherent: "Matière toxique* pouvant provoquer la mort en cas d'inhalation, d'ingestion ou d'absorption cutanée",
+        aircraft: "Contamination par un liquide ou un solide toxique*",
+        occupants: "Toxicité aiguë : possibilité d'effets différés",
+        spill: "Oxygène à 100% ; assurer et maintenir une ventilation maximale ; Ne pas toucher sans gants",
+        fire: "Tous agents disponibles. Pas d'eau sur lettre de consigne W",
+        other: "Risque de dépressurisation brutale ; électricité minimale pour les lettres de consigne F ou H"
+      },
+      7: {
+        inherent: "Rayonnement émanant de colis brisés ou sans écran de protection",
+        aircraft: "Contamination par matière radioactive déversée",
+        occupants: "Exposition au rayonnement ; risque de contamination du personnel",
+        spill: "Ne pas déplacer les colis ; éviter tout contact",
+        fire: "Tous agents disponibles",
+        other: "Demander qu'un expert qualifié en radioactivité vienne à la rencontre de l'aéronef"
+      },
+      8: {
+        inherent: "Corrosif ; émanations causant une incapacité en cas d'inhalation ou de contact avec la peau",
+        aircraft: "Possibilité de dommages dus à la corrosion",
+        occupants: "Irritation des yeux, du nez et de la gorge ; lésions cutanées en cas de contact",
+        spill: "Oxygène à 100% ; assurer et maintenir une ventilation maximale ; Ne pas toucher sans gants",
+        fire: "Tous agents disponibles. Pas d'eau sur lettre de consigne W",
+        other: "Risque de dépressurisation brutale ; électricité minimale pour les lettres de consigne F ou H"
+      },
+      9: {
+        inherent: "Pas de danger inhérent général",
+        aircraft: "Danger indiqué par la ou les lettres de consigne",
+        occupants: "Danger indiqué par la ou les lettres de consigne",
+        spill: "Oxygène à 100% ; assurer et maintenir une ventilation maximale si lettre de consigne A",
+        fire: "Tous agents disponibles",
+        other: "Néant"
+      },
+      10: {
+        inherent: "Gaz inflammable ; risque élevé d'incendie en présence de n'importe quelle source d'inflammation",
+        aircraft: "Incendie et/ou explosion",
+        occupants: "Fumée, émanations et chaleur, plus danger indiqué par la ou les lettres de consigne",
+        spill: "Oxygène à 100% : assurer et maintenir une ventilation maximale, défense de fumer, électricité minimale",
+        fire: "Tous agents disponibles",
+        other: "Risque de dépressurisation brutale"
+      },
+      11: {
+        inherent: "Les matières infectieuses peuvent être dangereuses pour les hommes ou les animaux en cas d'inhalation, d'ingestion ou d'absorption par une muqueuse ou une plaie ouverte",
+        aircraft: "Contamination par une matière infectieuse",
+        occupants: "Infection différée chez l'homme ou chez l'animal",
+        spill: "Ne pas toucher ; ventilation et recyclage minimaux dans la zone touchée",
+        fire: "Tous agents disponibles. Pas d'eau sur lettre de consigne Y",
+        other: "Demander qu'un expert qualifié vienne à la rencontre de l'aéronef"
+      },
+      12: {
+        inherent: "Incendie, chaleur, fumée et vapeur toxique et inflammable",
+        aircraft: "Incendie et/ou explosion",
+        occupants: "Fumée, émanations et chaleur",
+        spill: "Oxygène à 100% ; assurer et maintenir une ventilation maximale",
+        fire: "Tous agents disponibles. Utiliser de l'eau s'il y en a",
+        other: "Risque de dépressurisation brutale ; envisager d'atterrir immédiatement"
+      }
+    };
+
+    const MANEX_LETTERS = {
+      A: "ANESTHESIQUE",
+      C: "CORROSIF",
+      E: "EXPLOSIF",
+      F: "INFLAMMABLE",
+      H: "HAUTEMENT INFLAMMABLE",
+      I: "IRRITANT, LACRYMOGENE",
+      L: "AUTRE DANGER FAIBLE OU NUL",
+      M: "MAGNETIQUE",
+      N: "INCOMMODANT",
+      P: "TOXIQUE*",
+      S: "COMBUSTION SPONTANEE OU PYROPHORIQUE",
+      W: "DEGAGE DES GAZ TOXIQUES* OU INFLAMMABLES SI HUMIDE",
+      X: "COMBURANT",
+      Y: "SELON LES CARACTERISTIQUES DE LA MATIERE INFECTIEUSE, L'AUTORITE NATIONALE COMPETENTE PEUT METTRE EN QUARANTAINE LES PERSONNES, LES ANIMAUX, LE FRET ET L AVION",
+      Z: "IL EST POSSIBLE QUE LE SYSTEME EXTINCTEUR D'INCENDIE DU COMPARTIMENT CARGO DE L'AVION NE PUISSE NI ETEINDRE NI CONTENIR L'INCENDIE. ENVISAGER D'ATTERRIR IMMEDIATEMENT"
+    };
+
+    // =========================================================================
+    // 2. STOCKAGE PERSISTANT INDEXEDDB (POUR PHOTOS & PDF VOLUMINEUX)
+    // =========================================================================
+    const DB_NAME = "NotocReaderDB_v1";
+    const STORE_NAME = "documents";
+    let db = null;
+
+    // État global de l'application
+    let savedDocs = [];
+    let currentNotoc = null;
+    let currentAircraftType = null;
+    let currentPositions = [];
+    let activePosId = null;
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          resolve(null);
+          return;
+        }
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const database = e.target.result;
+          if (!database.objectStoreNames.contains(STORE_NAME)) {
+            database.createObjectStore(STORE_NAME, { keyPath: "id" });
+          }
+        };
+        req.onsuccess = (e) => {
+          db = e.target.result;
+          resolve(db);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbGetAll() {
+      return new Promise((resolve) => {
+        if (!db) {
+          resolve([]);
+          return;
+        }
+        try {
+          const tx = db.transaction(STORE_NAME, "readonly");
+          const store = tx.objectStore(STORE_NAME);
+          const req = store.getAll();
+          req.onsuccess = () => {
+            const list = req.result || [];
+            list.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+            resolve(list);
+          };
+          req.onerror = () => resolve([]);
+        } catch (err) {
+          resolve([]);
+        }
+      });
+    }
+
+    function dbPut(doc) {
+      return new Promise((resolve) => {
+        if (!db) {
+          resolve();
+          return;
+        }
+        try {
+          const tx = db.transaction(STORE_NAME, "readwrite");
+          tx.objectStore(STORE_NAME).put(doc);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (err) {
+          resolve();
+        }
+      });
+    }
+
+    function dbDelete(id) {
+      return new Promise((resolve) => {
+        if (!db) {
+          resolve();
+          return;
+        }
+        try {
+          const tx = db.transaction(STORE_NAME, "readwrite");
+          tx.objectStore(STORE_NAME).delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (err) {
+          resolve();
+        }
+      });
+    }
+
+    function dbClear() {
+      return new Promise((resolve) => {
+        if (!db) {
+          resolve();
+          return;
+        }
+        try {
+          const tx = db.transaction(STORE_NAME, "readwrite");
+          tx.objectStore(STORE_NAME).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (err) {
+          resolve();
+        }
+      });
+    }
+
+    // =========================================================================
+    // 3. NOTIFICATIONS TOAST & UTILITAIRES DE FORMATAGE
+    // =========================================================================
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      if (!container) return;
+      const styles = {
+        info: "bg-slate-900 text-white border-slate-700",
+        success: "bg-emerald-700 text-white border-emerald-600",
+        warning: "bg-amber-600 text-white border-amber-500",
+        error: "bg-red-700 text-white border-red-600"
+      };
+      const el = document.createElement("div");
+      el.className = `pointer-events-auto px-4 py-3 rounded-lg border shadow-lg text-xs sm:text-sm font-medium flex items-center justify-between gap-3 ${styles[type] || styles.info}`;
+      el.innerHTML = `<span>${message}</span><button type="button" onclick="this.parentElement.remove()" class="opacity-80 hover:opacity-100 font-bold">&times;</button>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        if (el.parentElement) el.remove();
+      }, 4500);
+    }
+
+    function formatFileSize(bytes) {
+      if (!bytes || bytes < 1024) return `${bytes || 0} o`;
+      if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} Ko`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} Mo`;
+    }
+
+    function formatShortDate(ts) {
+      const d = new Date(ts || Date.now());
+      const dd = String(d.getDate()).padStart(2, "0");
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const yy = String(d.getFullYear()).slice(-2);
+      const hh = String(d.getHours()).padStart(2, "0");
+      const min = String(d.getMinutes()).padStart(2, "0");
+      return `${dd}/${mm}/${yy} ${hh}:${min}`;
+    }
+
+    // =========================================================================
+    // 4. GESTION DES DOCUMENTS ENREGISTRÉS (IMPORT / PHOTO / SÉLECTION)
+    // =========================================================================
+    function addFiles(fileList, sourceLabel = "document") {
+      if (!fileList || fileList.length === 0) return;
+      const files = Array.from(fileList);
+
+      files.forEach((file) => {
+        const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+        const isImage = file.type.startsWith("image/");
+        if (!isPdf && !isImage) {
+          showToast(`Format non pris en charge : ${file.name}`, "warning");
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = async () => {
+          const dataUrl = reader.result;
+          const base64 = String(dataUrl).split(",")[1] || "";
+          const doc = {
+            id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+            name: file.name || (sourceLabel === "photo" ? `Photo_${Date.now()}.jpg` : "Document"),
+            size: file.size || 0,
+            mimeType: file.type || (isPdf ? "application/pdf" : "image/jpeg"),
+            source: sourceLabel,
+            addedAt: Date.now(),
+            dataUrl: isImage ? dataUrl : null,
+            base64,
+            selected: true
+          };
+          savedDocs.unshift(doc);
+          await dbPut(doc);
+          renderSavedDocs();
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderSavedDocs() {
+      const card = document.getElementById("saved-docs-card");
+      const grid = document.getElementById("saved-docs-grid");
+      const btnAnalyze = document.getElementById("btn-analyze-selection");
+      const btnToggleAll = document.getElementById("btn-toggle-all");
+
+      if (!savedDocs || savedDocs.length === 0) {
+        card.classList.add("hidden");
+        grid.innerHTML = "";
+        return;
+      }
+
+      card.classList.remove("hidden");
+      const selectedCount = savedDocs.filter(d => d.selected).length;
+      const allSelected = selectedCount === savedDocs.length;
+
+      btnToggleAll.textContent = allSelected ? "Tout désélectionner" : "Tout sélectionner";
+      btnAnalyze.textContent = `Analyser la sélection (${selectedCount})`;
+      btnAnalyze.disabled = selectedCount === 0;
+
+      grid.innerHTML = savedDocs.map(doc => {
+        const isSel = Boolean(doc.selected);
+        return `
+          <div onclick="toggleDocSelection('${doc.id}')" class="rounded-lg border overflow-hidden bg-white cursor-pointer transition-all ${isSel ? 'border-slate-900 ring-1 ring-slate-900' : 'border-[#e2e5e9] opacity-75 hover:opacity-100'}">
+            <div class="relative h-32 bg-slate-100 flex items-center justify-center overflow-hidden border-b border-[#e2e5e9]">
+              ${doc.dataUrl
+                ? `<img src="${doc.dataUrl}" alt="${doc.name}" class="w-full h-full object-cover" />`
+                : `<div class="flex flex-col items-center justify-center text-slate-500">
+                     <svg class="w-8 h-8 text-red-600 mb-1" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                       <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                     </svg>
+                     <span class="text-[11px] font-mono font-bold text-slate-700">PDF</span>
+                   </div>`
+              }
+              <span class="absolute top-2 right-2 w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold border ${isSel ? 'bg-slate-900 text-white border-slate-900' : 'bg-white/90 text-transparent border-slate-400'}">
+                &#10003;
+              </span>
+            </div>
+            <div class="p-3 space-y-2">
+              <div>
+                <p class="text-xs font-bold text-slate-900 truncate" title="${doc.name}">${doc.name}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">${formatShortDate(doc.addedAt)} &middot; ${formatFileSize(doc.size)} &middot; ${doc.source}</p>
+              </div>
+              <button type="button" onclick="deleteSavedDoc('${doc.id}', event)" class="w-full py-1.5 rounded-md border border-[#e2e5e9] hover:border-red-200 hover:bg-red-50 text-[11px] font-semibold text-slate-600 hover:text-red-600 transition-colors flex items-center justify-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                </svg>
+                Supprimer
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function toggleDocSelection(id) {
+      const doc = savedDocs.find(d => d.id === id);
+      if (!doc) return;
+      doc.selected = !doc.selected;
+      await dbPut(doc);
+      renderSavedDocs();
+    }
+
+    async function deleteSavedDoc(id, event) {
+      if (event) event.stopPropagation();
+      savedDocs = savedDocs.filter(d => d.id !== id);
+      await dbDelete(id);
+      renderSavedDocs();
+    }
+
+    async function toggleSelectAllDocs() {
+      const allSelected = savedDocs.every(d => d.selected);
+      for (const doc of savedDocs) {
+        doc.selected = !allSelected;
+        await dbPut(doc);
+      }
+      renderSavedDocs();
+    }
+
+    async function clearAllSavedDocs() {
+      savedDocs = [];
+      await dbClear();
+      renderSavedDocs();
+      showToast("Tous les documents enregistrés ont été supprimés.", "info");
+    }
+
+    // =========================================================================
+    // 5. ANALYSE MULTIMODALE GEMINI (TRANSCRIPTION STRICTE SANS INVENTER)
+    // =========================================================================
+    const NOTOC_SCHEMA = {
+      type: "OBJECT",
+      properties: {
+        header: {
+          type: "OBJECT",
+          properties: {
+            raw: { type: "STRING" },
+            station: { type: "STRING" },
+            flight: { type: "STRING" },
+            date: { type: "STRING" },
+            registration: { type: "STRING" },
+            edition: { type: "STRING" }
+          }
+        },
+        totalTi: { type: "STRING" },
+        si: { type: "STRING" },
+        warnings: { type: "ARRAY", items: { type: "STRING" } },
+        dgslSettings: { type: "ARRAY", items: { type: "STRING" } },
+        ovp: { type: "ARRAY", items: { type: "STRING" } },
+        dangerousGoods: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              no: { type: "STRING" },
+              dest: { type: "STRING" },
+              pos: { type: "STRING" },
+              imp: { type: "STRING" },
+              pcs: { type: "STRING" },
+              qty: { type: "STRING" },
+              un: { type: "STRING" },
+              cls: { type: "STRING" },
+              pg: { type: "STRING" },
+              sub: { type: "STRING" },
+              drill: { type: "STRING" },
+              cao: { type: "STRING" },
+              awb: { type: "STRING" },
+              psn: { type: "STRING" },
+              truncated: { type: "BOOLEAN" }
+            }
+          }
+        },
+        otherSpecialLoad: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              no: { type: "STRING" },
+              dest: { type: "STRING" },
+              pos: { type: "STRING" },
+              imp: { type: "STRING" },
+              pcs: { type: "STRING" },
+              qty: { type: "STRING" },
+              info: { type: "STRING" }
+            }
+          }
+        }
+      }
+    };
+
+    async function callGeminiWithRetry(payload, maxRetries = 3) {
+      const apiKey = (typeof localStorage !== "undefined" && localStorage.getItem("GEMINI_API_KEY")) || "";
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+      let delay = 1000;
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const resp = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          return await resp.json();
+        } catch (err) {
+          if (attempt === maxRetries) throw err;
+          await new Promise(r => setTimeout(r, delay));
+          delay *= 2;
+        }
+      }
+    }
+
+    async function analyzeSelectedDocuments() {
+      const selected = savedDocs.filter(d => d.selected);
+      if (selected.length === 0) {
+        showToast("Sélectionnez au moins un document à analyser.", "warning");
+        return;
+      }
+
+      const loadingEl = document.getElementById("analysis-loading");
+      const btn = document.getElementById("btn-analyze-selection");
+      loadingEl.classList.remove("hidden");
+      btn.disabled = true;
+
+      const systemPrompt = `Tu es un assistant strict de transcription NOTOC aéronautique.
+Règles impératives :
+1. Transcris la NOTOC ligne par ligne, SANS RIEN DEVINER NI COMPLÉTER.
+2. Si plusieurs photos/pages montrent des lignes en commun, déduplique-les (ne compte chaque numéro d'item qu'une seule fois).
+3. Extrais l'en-tête (escale, vol, date, immatriculation, édition), DANGEROUS GOODS, OTHER SPECIAL LOAD, SI, total T.I., DGSL SETTINGS et OVP.
+4. Si une ligne est coupée/illisible/tronquée, mets truncated=true sans inventer la suite et ajoute un avertissement dans warnings.
+5. Si des numéros d'items sont manquants entre deux pages, signale-le dans warnings sans rien inventer.`;
+
+      const parts = [
+        { text: `Transcris ces ${selected.length} document(s) NOTOC en respectant strictement le schéma JSON.` },
+        ...selected.map(doc => ({
+          inlineData: { mimeType: doc.mimeType, data: doc.base64 }
+        }))
+      ];
+
+      const payload = {
+        contents: [{ role: "user", parts }],
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: NOTOC_SCHEMA
+        }
+      };
+
+      try {
+        const result = await callGeminiWithRetry(payload);
+        const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) throw new Error("Réponse vide");
+        const parsed = JSON.parse(text);
+        openAnalysisStep(parsed);
+      } catch (err) {
+        showToast("Erreur lors de l'analyse Gemini. Vérifiez les documents et réessayez.", "error");
+      } finally {
+        loadingEl.classList.add("hidden");
+        btn.disabled = false;
+      }
+    }
+
+    // =========================================================================
+    // 6. DÉTECTION DU TYPE AVION & NAVIGATION ÉTAPE 1 / ÉTAPE 2
+    // =========================================================================
+    function detectAircraftFromReg(registration) {
+      const reg = String(registration || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (reg.startsWith("FHR")) return "B787-9";
+      if (reg.startsWith("FHT") || reg.startsWith("FHU")) return "A350-900";
+      if (reg.startsWith("FGSP")) return "B777-200";
+      if (reg.startsWith("FGSQ") || reg.startsWith("FGZN")) return "B777-300";
+      if (reg.startsWith("FGUO")) return "B777F";
+      return null;
+    }
+
+    function goBackToDocuments() {
+      document.getElementById("step-2").classList.add("hidden");
+      document.getElementById("step-1").classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function openAnalysisStep(notocData) {
+      currentNotoc = notocData;
+      document.getElementById("step-1").classList.add("hidden");
+      document.getElementById("step-2").classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+
+      // En-tête
+      const h = notocData.header || {};
+      document.getElementById("s2-flight").textContent = h.flight || "VOL --";
+      document.getElementById("s2-station").textContent = h.station || "--";
+      document.getElementById("s2-date").textContent = h.date || "--";
+      document.getElementById("s2-reg").textContent = h.registration || "--";
+      document.getElementById("s2-edno").textContent = h.edition || "--";
+      document.getElementById("s2-total-ti").textContent = notocData.totalTi || "--";
+
+      // Avertissements
+      const warnBox = document.getElementById("s2-warnings");
+      const warnings = notocData.warnings || [];
+      if (warnings.length > 0) {
+        warnBox.classList.remove("hidden");
+        warnBox.innerHTML = warnings.map(w => `<div>• ${w}</div>`).join("");
+      } else {
+        warnBox.classList.add("hidden");
+      }
+
+      // Tableau complet repliable
+      renderFullNotocTable();
+
+      // Détection type avion
+      const detected = detectAircraftFromReg(h.registration);
+      const doubtBanner = document.getElementById("aircraft-doubt-banner");
+      const mainGrid = document.getElementById("analysis-main-grid");
+
+      if (detected) {
+        doubtBanner.classList.add("hidden");
+        mainGrid.classList.remove("hidden");
+        currentAircraftType = detected;
+        document.getElementById("aircraft-type-select").value = detected;
+        buildPositionsAndRender();
+      } else {
+        currentAircraftType = null;
+        doubtBanner.classList.remove("hidden");
+        mainGrid.classList.add("hidden");
+      }
+    }
+
+    function confirmAircraftType(type) {
+      currentAircraftType = type;
+      document.getElementById("aircraft-type-select").value = type;
+      document.getElementById("aircraft-doubt-banner").classList.add("hidden");
+      document.getElementById("analysis-main-grid").classList.remove("hidden");
+      buildPositionsAndRender();
+    }
+
+    function onManualAircraftChange(type) {
+      confirmAircraftType(type);
+    }
+
+    // Extraction & regroupement des positions chargées
+    function buildPositionsAndRender() {
+      const dgList = currentNotoc.dangerousGoods || [];
+      const oslList = currentNotoc.otherSpecialLoad || [];
+      const dgslList = currentNotoc.dgslSettings || [];
+
+      const posMap = new Map();
+      const ensurePos = (id) => {
+        const key = String(id || "").trim().toUpperCase();
+        if (!key) return null;
+        if (!posMap.has(key)) {
+          posMap.set(key, { id: key, dg: [], osl: [], dgsl: [] });
+        }
+        return posMap.get(key);
+      };
+
+      dgList.forEach(item => { const p = ensurePos(item.pos); if (p) p.dg.push(item); });
+      oslList.forEach(item => { const p = ensurePos(item.pos); if (p) p.osl.push(item); });
+      dgslList.forEach(line => {
+        const posToken = String(line).split("/")[0].trim().toUpperCase();
+        const p = ensurePos(posToken);
+        if (p) p.dgsl.push(line);
+      });
+
+      currentPositions = Array.from(posMap.values()).map(p => ({
+        ...p,
+        kind: p.dg.length > 0 ? "dg" : (p.osl.length > 0 ? "osl" : "dgsl")
+      }));
+
+      // Trier : DG d'abord, puis OSL, puis DGSL
+      const order = { dg: 0, osl: 1, dgsl: 2 };
+      currentPositions.sort((a, b) => order[a.kind] - order[b.kind] || a.id.localeCompare(b.id));
+
+      document.getElementById("svg-section-title").textContent = `Profil de côté — ${currentAircraftType}`;
+      renderAircraftSVG();
+      renderQuickPosButtons();
+
+      if (currentPositions.length > 0) {
+        selectPosition(currentPositions[0].id);
+      } else {
+        document.getElementById("drawer-pos-badge").textContent = "--";
+        document.getElementById("drawer-type-label").textContent = "Aucune position détectée";
+        document.getElementById("drawer-location").textContent = "--";
+        document.getElementById("drawer-body").innerHTML = `<p class="text-slate-500">Aucune position chargée n'a été trouvée dans cette NOTOC.</p>`;
+      }
+    }
+
+    // Coordonnées d'une position sur le profil SVG selon le type avion
+    function computePositionCoords(posId, aircraftType, geom) {
+      const clean = posId.toUpperCase();
+      // Sur B777F, position commençant par une lettre = Pont Principal (A..T)
+      if (aircraftType === "B777F" && /^[A-T]/.test(clean)) {
+        const idx = "ABCDEFGHIJKLMNOPQRST".indexOf(clean.charAt(0));
+        const x = geom.mdStart + idx * geom.mdStep;
+        const isRight = clean.endsWith("R");
+        return {
+          deck: "main",
+          x,
+          y: isRight ? 226 : 216,
+          desc: `Pont principal cargo — Rangée ${clean.charAt(0)}${clean.endsWith("L") ? ", côté Gauche (L)" : clean.endsWith("R") ? ", côté Droite (R)" : ""}`
+        };
+      }
+
+      // Position en soute inférieure : 1er chiffre = compartiment (1..5), 2e chiffre = rangée
+      const m = clean.match(/^([1-5])(\d)?([LRP])?/);
+      if (m) {
+        const comp = parseInt(m[1], 10);
+        const row = m[2] ? parseInt(m[2], 10) : 1;
+        const side = m[3] || "";
+        const cBox = geom.holds[comp];
+        const frac = Math.min(0.85, Math.max(0.15, (row - 0.5) / 4));
+        const x = cBox.x + cBox.w * frac;
+        const y = side === "R" ? 268 : 258;
+        const holdName = comp <= 2 ? "Soute avant" : (comp <= 4 ? "Soute arrière" : "Soute vrac");
+        const sideLabel = side === "L" ? ", côté Gauche (L)" : side === "R" ? ", côté Droite (R)" : side ? ` (${side})` : "";
+        return {
+          deck: "lower",
+          x,
+          y,
+          desc: `${holdName} — Compartiment ${comp}, rangée ${row}${sideLabel}`
+        };
+      }
+
+      // Fallback
+      return { deck: "lower", x: geom.holds[1].x + 20, y: 262, desc: `Position ${posId}` };
+    }
+
+    // Rendu SVG réaliste pour les 5 types avions (sans logo ni livrée)
+    function renderAircraftSVG() {
+      const svg = document.getElementById("aircraft-svg");
+      const t = currentAircraftType;
+
+      // Géométries distinctives par type avion
+      const specs = {
+        "B777F":    { noseX: 54, tailX: 1068, engineR: 23, engineW: 78, paxWindows: false, cargoDoor: true,  holds: { 1:{x:168,w:128}, 2:{x:299,w:128}, wing:{x:432,w:126}, 3:{x:563,w:118}, 4:{x:684,w:118}, 5:{x:805,w:70} }, mdStart: 182, mdStep: 34.5 },
+        "B777-200": { noseX: 82, tailX: 1040, engineR: 23, engineW: 78, paxWindows: true,  cargoDoor: false, holds: { 1:{x:196,w:116}, 2:{x:315,w:116}, wing:{x:436,w:122}, 3:{x:563,w:110}, 4:{x:676,w:110}, 5:{x:789,w:66} }, mdStart: 200, mdStep: 32 },
+        "B777-300": { noseX: 44, tailX: 1086, engineR: 24, engineW: 80, paxWindows: true,  cargoDoor: false, holds: { 1:{x:154,w:136}, 2:{x:293,w:136}, wing:{x:434,w:128}, 3:{x:567,w:128}, 4:{x:698,w:128}, 5:{x:829,w:72} }, mdStart: 170, mdStep: 35 },
+        "B787-9":   { noseX: 74, tailX: 1046, engineR: 18, engineW: 68, paxWindows: true,  cargoDoor: false, holds: { 1:{x:188,w:118}, 2:{x:309,w:118}, wing:{x:432,w:120}, 3:{x:557,w:114}, 4:{x:674,w:114}, 5:{x:791,w:66} }, mdStart: 195, mdStep: 32 },
+        "A350-900": { noseX: 64, tailX: 1058, engineR: 19, engineW: 70, paxWindows: true,  cargoDoor: false, holds: { 1:{x:178,w:124}, 2:{x:305,w:124}, wing:{x:434,w:122}, 3:{x:561,w:118}, 4:{x:682,w:118}, 5:{x:803,w:68} }, mdStart: 186, mdStep: 33 }
+      };
+      const g = specs[t] || specs["B777F"];
+
+      // Hublots & portes passagers (sauf B777F)
+      let cabinHtml = "";
+      if (g.paxWindows) {
+        const startX = g.noseX + 108;
+        const endX = g.tailX - 200;
+        // Portes passagers
+        const doorXs = t === "B777-300"
+          ? [startX - 20, startX + 160, startX + 365, startX + 560, endX + 18]
+          : [startX - 20, startX + 175, startX + 430, endX + 15];
+        doorXs.forEach(dx => {
+          cabinHtml += `<rect x="${dx}" y="203" width="13" height="29" rx="3" fill="#e2e8f0" stroke="#64748b" stroke-width="1" />`;
+        });
+        // Hublots
+        for (let wx = startX; wx < endX; wx += 14) {
+          if (doorXs.some(dx => Math.abs(wx - dx) < 16)) continue;
+          cabinHtml += `<rect x="${wx}" y="209" width="5.5" height="8" rx="2.5" fill="#94a3b8" fill-opacity="0.55" />`;
+        }
+      } else {
+        // B777F : Pont principal cargo A->T + porte cargo arrière gauche
+        cabinHtml += `
+          <rect x="164" y="194" width="700" height="44" rx="4" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.1" />
+          <text x="172" y="205" fill="#475569" font-size="8.5" font-family="JetBrains Mono" font-weight="700">PONT PRINCIPAL CARGO (A &rarr; T • L/R)</text>
+          <rect x="652" y="191" width="96" height="48" rx="3" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="5 3" />
+          <text x="700" y="183" text-anchor="middle" fill="#2563eb" font-size="8" font-family="JetBrains Mono" font-weight="700">PORTE CARGO AR. GAUCHE</text>
+        `;
+        "ABCDEFGHIJKLMNOPQRST".split("").forEach((ltr, idx) => {
+          const lx = g.mdStart + idx * g.mdStep;
+          cabinHtml += `<line x1="${lx - g.mdStep / 2}" y1="210" x2="${lx - g.mdStep / 2}" y2="238" stroke="#cbd5e1" stroke-width="0.9" />`;
+          cabinHtml += `<text x="${lx}" y="234" text-anchor="middle" fill="#64748b" font-size="8.5" font-family="JetBrains Mono">${ltr}</text>`;
+        });
+        // Porte équipage avant gauche uniquement
+        cabinHtml += `<rect x="136" y="206" width="13" height="27" rx="3" fill="#e2e8f0" stroke="#64748b" stroke-width="1.1" />`;
+      }
+
+      // Placement des étiquettes sans chevauchement (paliers en Y)
+      const mainTags = [];
+      const lowerTags = [];
+      currentPositions.forEach(p => {
+        const c = computePositionCoords(p.id, t, g);
+        p._coords = c;
+        if (c.deck === "main") mainTags.push(p);
+        else lowerTags.push(p);
+      });
+
+      mainTags.sort((a, b) => a._coords.x - b._coords.x);
+      lowerTags.sort((a, b) => a._coords.x - b._coords.x);
+
+      const mainLevels = [132, 92, 52];
+      mainTags.forEach((p, idx) => {
+        p._lx = p._coords.x;
+        p._ly = mainLevels[idx % mainLevels.length];
+      });
+
+      const lowerLevels = [340, 376, 408];
+      lowerTags.forEach((p, idx) => {
+        p._lx = p._coords.x;
+        p._ly = lowerLevels[idx % lowerLevels.length];
+      });
+
+      let leadersHtml = "";
+      let markersHtml = "";
+      let labelsHtml = "";
+
+      currentPositions.forEach(p => {
+        const isDg = p.kind === "dg";
+        const isOsl = p.kind === "osl";
+        const stroke = isDg ? "#dc2626" : "#ea580c";
+        const fill = isDg ? "#fef2f2" : (isOsl ? "#fff7ed" : "#ffffff");
+        const textFill = isDg ? "#b91c1c" : "#c2410c";
+        const dash = p.kind === "dgsl" ? 'stroke-dasharray="4 2.5"' : "";
+
+        const yEdge = p._coords.deck === "main" ? p._ly + 11 : p._ly - 11;
+        leadersHtml += `<line x1="${p._coords.x}" y1="${p._coords.y}" x2="${p._lx}" y2="${yEdge}" stroke="${stroke}" stroke-width="1.2" ${dash} />`;
+        markersHtml += `<circle cx="${p._coords.x}" cy="${p._coords.y}" r="4" fill="${stroke}" stroke="#ffffff" stroke-width="1.2" />`;
+
+        const w = Math.max(32, p.id.length * 8 + 14);
+        labelsHtml += `
+          <g class="svg-tag ${p.id === activePosId ? 'active' : ''}" data-pos="${p.id}" onclick="selectPosition('${p.id}')">
+            <rect class="tag-bg" x="${p._lx - w / 2}" y="${p._ly - 11}" width="${w}" height="22" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="1.5" ${dash} />
+            <text x="${p._lx}" y="${p._ly + 3.5}" text-anchor="middle" fill="${textFill}" font-family="JetBrains Mono" font-size="10.5" font-weight="700">${p.id}</text>
+          </g>
+        `;
+      });
+
+      // Soutes inférieures (toujours toutes dessinées : 1, 2, caisson central, 3, 4, 5)
+      const h = g.holds;
+      const engX = h.wing.x - 48;
+      const engY = 296;
+
+      svg.innerHTML = `
+        <defs>
+          <pattern id="wing-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="8" stroke="#94a3b8" stroke-width="2" />
+          </pattern>
+        </defs>
+
+        <!-- Dérive -->
+        <path d="M ${g.tailX - 185} 186 L ${g.tailX - 96} 66 L ${g.tailX - 34} 66 L ${g.tailX - 54} 196 Z" fill="#e2e8f0" stroke="#64748b" stroke-width="1.5" />
+
+        <!-- Fuselage sobre sans livrée -->
+        <path d="M ${g.noseX} 240
+                 C ${g.noseX + 6} 218, ${g.noseX + 34} 192, ${g.noseX + 82} 186
+                 L ${g.tailX - 178} 186
+                 C ${g.tailX - 120} 186, ${g.tailX - 48} 202, ${g.tailX} 216
+                 C ${g.tailX + 4} 218, ${g.tailX + 4} 224, ${g.tailX - 2} 227
+                 C ${g.tailX - 54} 248, ${g.tailX - 125} 278, ${g.tailX - 205} 284
+                 L ${g.noseX + 92} 284
+                 C ${g.noseX + 42} 284, ${g.noseX + 4} 264, ${g.noseX} 240 Z"
+              fill="#ffffff" stroke="#475569" stroke-width="1.6" />
+
+        <!-- Empennage horizontal -->
+        <path d="M ${g.tailX - 94} 226 L ${g.tailX - 4} 232 L ${g.tailX - 18} 242 L ${g.tailX - 102} 238 Z" fill="#cbd5e1" stroke="#64748b" stroke-width="1.2" />
+
+        <!-- Pare-brise poste de pilotage -->
+        <path d="M ${g.noseX + 32} 212 L ${g.noseX + 62} 202 L ${g.noseX + 68} 214 L ${g.noseX + 36} 219 Z" fill="#334155" stroke="#1e293b" stroke-width="1" />
+
+        <!-- Cabine ou Pont principal cargo -->
+        ${cabinHtml}
+
+        <!-- Plancher soutes -->
+        <line x1="${h[1].x - 10}" y1="242" x2="${h[5].x + h[5].w + 4}" y2="242" stroke="#94a3b8" stroke-width="1.2" />
+
+        <!-- Soutes 1, 2, Caisson central, 3, 4, 5 -->
+        <rect x="${h[1].x}" y="246" width="${h[1].w}" height="33" rx="3" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.1" />
+        <text x="${h[1].x + h[1].w / 2}" y="261" text-anchor="middle" fill="#475569" font-size="8.5" font-family="JetBrains Mono" font-weight="700">COMP. 1</text>
+        <text x="${h[1].x + h[1].w / 2}" y="272" text-anchor="middle" fill="#94a3b8" font-size="7.5">Soute avant</text>
+
+        <rect x="${h[2].x}" y="246" width="${h[2].w}" height="33" rx="3" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.1" />
+        <text x="${h[2].x + h[2].w / 2}" y="261" text-anchor="middle" fill="#475569" font-size="8.5" font-family="JetBrains Mono" font-weight="700">COMP. 2</text>
+        <text x="${h[2].x + h[2].w / 2}" y="272" text-anchor="middle" fill="#94a3b8" font-size="7.5">Soute avant</text>
+
+        <rect x="${h.wing.x}" y="245" width="${h.wing.w}" height="35" rx="2" fill="url(#wing-hatch)" stroke="#64748b" stroke-width="1.2" />
+        <rect x="${h.wing.x + 12}" y="254" width="${h.wing.w - 24}" height="16" rx="3" fill="#ffffff" fill-opacity="0.92" />
+        <text x="${h.wing.x + h.wing.w / 2}" y="265" text-anchor="middle" fill="#334155" font-size="7.5" font-family="JetBrains Mono" font-weight="700">CAISSON CENTRAL</text>
+
+        <rect x="${h[3].x}" y="246" width="${h[3].w}" height="33" rx="3" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.1" />
+        <text x="${h[3].x + h[3].w / 2}" y="261" text-anchor="middle" fill="#475569" font-size="8.5" font-family="JetBrains Mono" font-weight="700">COMP. 3</text>
+        <text x="${h[3].x + h[3].w / 2}" y="272" text-anchor="middle" fill="#94a3b8" font-size="7.5">Soute arrière</text>
+
+        <rect x="${h[4].x}" y="246" width="${h[4].w}" height="33" rx="3" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.1" />
+        <text x="${h[4].x + h[4].w / 2}" y="261" text-anchor="middle" fill="#475569" font-size="8.5" font-family="JetBrains Mono" font-weight="700">COMP. 4</text>
+        <text x="${h[4].x + h[4].w / 2}" y="272" text-anchor="middle" fill="#94a3b8" font-size="7.5">Soute arrière</text>
+
+        <path d="M ${h[5].x} 246 L ${h[5].x + h[5].w} 246 L ${h[5].x + h[5].w - 10} 279 L ${h[5].x} 279 Z" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.1" />
+        <text x="${h[5].x + h[5].w / 2 - 3}" y="261" text-anchor="middle" fill="#475569" font-size="8" font-family="JetBrains Mono" font-weight="700">COMP. 5</text>
+        <text x="${h[5].x + h[5].w / 2 - 3}" y="272" text-anchor="middle" fill="#94a3b8" font-size="7.5">Vrac</text>
+
+        <!-- Début d'aile + Réacteur -->
+        <path d="M ${h.wing.x - 16} 278 Q ${h.wing.x + h.wing.w / 2} 292 ${h.wing.x + h.wing.w + 22} 278 L ${h.wing.x + h.wing.w + 8} 286 Q ${h.wing.x + h.wing.w / 2} 296 ${h.wing.x - 4} 285 Z" fill="#cbd5e1" stroke="#64748b" stroke-width="1" />
+        <path d="M ${engX + 54} 284 L ${engX + 82} 284 L ${engX + 74} ${engY} L ${engX + 44} ${engY} Z" fill="#cbd5e1" stroke="#64748b" stroke-width="1.1" />
+        <rect x="${engX}" y="${engY}" width="${g.engineW}" height="${g.engineR * 2}" rx="8" fill="#e2e8f0" stroke="#475569" stroke-width="1.5" />
+        <ellipse cx="${engX + 2}" cy="${engY + g.engineR}" rx="4.5" ry="${g.engineR - 2}" fill="#334155" />
+        <path d="M ${engX + g.engineW} ${engY + 6} L ${engX + g.engineW + 22} ${engY + 13} L ${engX + g.engineW + 22} ${engY + g.engineR * 2 - 13} L ${engX + g.engineW} ${engY + g.engineR * 2 - 6} Z" fill="#94a3b8" stroke="#475569" stroke-width="1.1" />
+
+        <!-- Lignes de rappel, marqueurs & étiquettes -->
+        ${leadersHtml}
+        ${markersHtml}
+        ${labelsHtml}
+      `;
+    }
+
+    function renderQuickPosButtons() {
+      const box = document.getElementById("quick-pos-buttons");
+      box.innerHTML = currentPositions.map(p => {
+        const isActive = p.id === activePosId;
+        let cls = "";
+        if (p.kind === "dg") {
+          cls = isActive
+            ? "bg-red-600 text-white border-red-700"
+            : "bg-red-50 text-red-700 border-red-300 hover:bg-red-100";
+        } else if (p.kind === "osl") {
+          cls = isActive
+            ? "bg-orange-500 text-white border-orange-600"
+            : "bg-orange-50 text-orange-700 border-orange-300 hover:bg-orange-100";
+        } else {
+          cls = isActive
+            ? "bg-orange-100 text-orange-900 border-dashed border-orange-500"
+            : "bg-white text-orange-700 border-dashed border-orange-400 hover:bg-orange-50";
+        }
+        return `<button type="button" onclick="selectPosition('${p.id}')" class="px-2.5 py-1 rounded-md font-mono text-xs font-bold border transition-colors ${cls}">${p.id}</button>`;
+      }).join("");
+    }
+
+    // Décodage exclusif MANEX A
+    function parseManexDrill(rawCode) {
+      const clean = String(rawCode || "").trim().toUpperCase();
+      const m = clean.match(/^(\d{1,2})([A-Z]*)$/);
+      if (!m) return null;
+      const num = parseInt(m[1], 10);
+      if (!MANEX_DRILL_NUMBERS[num]) return null;
+      const letters = m[2].split("").filter(ch => MANEX_LETTERS[ch]).map(ch => ({ code: ch, text: MANEX_LETTERS[ch] }));
+      return { code: clean, num, data: MANEX_DRILL_NUMBERS[num], letters };
+    }
+
+    function buildManexCardHtml(drillCode) {
+      const parsed = parseManexDrill(drillCode);
+      if (!parsed) {
+        return `<div class="p-2.5 rounded-lg bg-slate-100 border border-[#e2e5e9] text-xs text-slate-600">Pas de drill code</div>`;
+      }
+      const d = parsed.data;
+      const lettersHtml = parsed.letters.map(l => `
+        <div class="p-2 rounded-md border ${l.code === 'Z' ? 'bg-red-50 border-red-300' : 'bg-white border-[#e2e5e9]'}">
+          <span class="font-mono font-bold ${l.code === 'Z' ? 'text-red-700' : 'text-slate-800'}">Lettre ${l.code} :</span>
+          <span class="${l.code === 'Z' ? 'text-red-700 font-bold' : 'text-slate-700'}"> ${l.text}</span>
+        </div>
+      `).join("");
+
+      return `
+        <div class="mt-2.5 p-3 rounded-lg bg-slate-50 border border-red-200 space-y-2 text-xs">
+          <div class="font-mono font-bold text-red-700 uppercase">MANEX A — Drill ${parsed.code}</div>
+          <div class="space-y-1 text-slate-700">
+            <p><strong class="text-slate-900">Danger inhérent :</strong> ${d.inherent}</p>
+            <p><strong class="text-slate-900">Danger pour l'aéronef :</strong> ${d.aircraft}</p>
+            <p><strong class="text-slate-900">Danger pour les occupants :</strong> ${d.occupants}</p>
+          </div>
+          ${lettersHtml ? `<div class="space-y-1.5">${lettersHtml}</div>` : ""}
+          <div class="pt-2 border-t border-red-200 space-y-1">
+            <p class="text-red-700 font-bold">• Déversement ou fuite : ${d.spill}</p>
+            <p class="text-red-700 font-bold">• Lutte contre l'incendie : ${d.fire}</p>
+            <p class="text-red-700 font-bold">• Autres observations : ${d.other}</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function selectPosition(posId) {
+      activePosId = posId;
+      const p = currentPositions.find(x => x.id === posId);
+      if (!p) return;
+
+      document.querySelectorAll(".svg-tag").forEach(el => {
+        el.classList.toggle("active", el.getAttribute("data-pos") === posId);
+      });
+      renderQuickPosButtons();
+
+      const badge = document.getElementById("drawer-pos-badge");
+      const label = document.getElementById("drawer-type-label");
+      const loc = document.getElementById("drawer-location");
+
+      badge.textContent = p.id;
+      loc.textContent = p._coords ? p._coords.desc : p.id;
+
+      if (p.kind === "dg") {
+        badge.className = "font-mono text-sm font-extrabold px-2.5 py-0.5 rounded-md bg-red-600 text-white";
+        label.textContent = "Position Marchandise Dangereuse (DG)";
+        label.className = "text-xs font-bold text-red-700";
+      } else if (p.kind === "osl") {
+        badge.className = "font-mono text-sm font-extrabold px-2.5 py-0.5 rounded-md bg-orange-500 text-white";
+        label.textContent = "Chargement spécial (Other Special Load)";
+        label.className = "text-xs font-bold text-orange-700";
+      } else {
+        badge.className = "font-mono text-sm font-extrabold px-2.5 py-0.5 rounded-md bg-orange-50 text-orange-800 border border-dashed border-orange-400";
+        label.textContent = "DGSL SETTINGS uniquement";
+        label.className = "text-xs font-semibold text-orange-700";
+      }
+
+      let html = "";
+
+      if (p.dgsl.length > 0) {
+        html += `<div class="p-2.5 rounded-lg bg-blue-50 border border-blue-200 font-mono text-xs text-blue-900"><strong>DGSL :</strong> ${p.dgsl.join(" • ")}</div>`;
+      }
+
+      if (p.kind === "dgsl") {
+        html += `<div class="p-3 rounded-lg bg-orange-50 border border-dashed border-orange-300 text-xs text-orange-900">Position présente uniquement dans <strong>DGSL SETTINGS</strong> (item correspondant non visible sur les pages fournies).</div>`;
+      }
+
+      // Items DG
+      if (p.dg.length > 0) {
+        const drillsShown = new Set();
+        p.dg.forEach(item => {
+          const ovpMatches = (currentNotoc.ovp || []).filter(o => o.startsWith(String(item.no).padStart(2, "0") + " "));
+          html += `
+            <div class="p-3 rounded-lg bg-white border border-red-200 space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-xs font-bold text-slate-900">Item #${item.no || "--"} • ${item.un || "--"}</span>
+                <div class="flex items-center gap-1">
+                  ${item.cao ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-mono text-[10px] font-bold">${item.cao}</span>` : ""}
+                  <span class="px-2 py-0.5 rounded bg-red-600 text-white font-mono text-xs font-bold">${item.drill || "Pas de drill code"}</span>
+                </div>
+              </div>
+              <div class="text-xs font-semibold text-slate-800">${item.psn || "--"}</div>
+              <div class="grid grid-cols-2 gap-1 text-[11px] font-mono text-slate-600 pt-1">
+                <div>Dest. : <strong class="text-slate-900">${item.dest || "—"}</strong></div>
+                <div>IMP : <strong class="text-slate-900">${item.imp || "—"}</strong></div>
+                <div>Colis : <strong class="text-slate-900">${item.pcs || "—"}</strong></div>
+                <div>Qté/TI : <strong class="text-slate-900">${item.qty || "—"}</strong></div>
+                <div>Cl. / PG : <strong class="text-slate-900">${item.cls || "—"} / ${item.pg || "—"}</strong></div>
+                <div>Sub. : <strong class="text-slate-900">${item.sub || "—"}</strong></div>
+                <div class="col-span-2">LTA : <strong class="text-slate-900">${item.awb || "—"}</strong></div>
+                ${ovpMatches.length ? `<div class="col-span-2 text-blue-700">OVP : ${ovpMatches.join(", ")}</div>` : ""}
+              </div>
+              ${item.truncated ? `<div class="p-2 rounded bg-amber-50 border border-amber-300 text-[11px] text-amber-900"><strong>Ligne tronquée :</strong> fin de ligne coupée/estompée sur la capture, non complétée.</div>` : ""}
+            </div>
+          `;
+          if (item.drill) drillsShown.add(item.drill);
+        });
+        drillsShown.forEach(dc => { html += buildManexCardHtml(dc); });
+      }
+
+      // Items OTHER SPECIAL LOAD
+      p.osl.forEach(item => {
+        const isLiSec2 = ["ELM", "ELI"].includes(String(item.imp || "").toUpperCase());
+        html += `
+          <div class="p-3 rounded-lg bg-white border border-orange-200 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-xs font-bold text-orange-800">Item #${item.no || "--"} • ${item.imp || "--"}</span>
+              <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-[#e2e5e9] font-mono text-[10px]">Pas de drill code</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1 text-[11px] font-mono text-slate-600">
+              <div>Dest. : <strong class="text-slate-900">${item.dest || "—"}</strong></div>
+              <div>Mention : <strong class="text-slate-900">${item.info || "—"}</strong></div>
+              <div>Colis : <strong class="text-slate-900">${item.pcs || "—"}</strong></div>
+              <div>Qté : <strong class="text-slate-900">${item.qty || "—"}</strong></div>
+            </div>
+            ${isLiSec2 ? `<div class="p-2 rounded bg-amber-50 border border-amber-200 text-[11px] text-amber-900">Piles lithium Section II : <strong>repère à valider, hors NOTOC et hors manuel (ex. 12FZ)</strong>.</div>` : ""}
+          </div>
+        `;
+      });
+
+      html += `
+        <div class="p-2.5 rounded-lg bg-slate-50 border border-[#e2e5e9] text-[11px] text-slate-600">
+          Limites de quantité, ventilation, séparation : <strong class="text-slate-900">à vérifier MANEX</strong>.
+        </div>
+      `;
+
+      document.getElementById("drawer-body").innerHTML = html;
+    }
+
+    function renderFullNotocTable() {
+      const h = currentNotoc.header || {};
+      document.getElementById("full-raw-header").textContent = h.raw || `${h.station || ""} ${h.flight || ""} ${h.date || ""} ${h.registration || ""} ${h.edition || ""}`.trim() || "En-tête non renseigné";
+
+      const dgBody = document.getElementById("full-dg-tbody");
+      const dg = currentNotoc.dangerousGoods || [];
+      dgBody.innerHTML = dg.length > 0 ? dg.map(i => `
+        <tr class="hover:bg-slate-50 cursor-pointer" onclick="selectPosition('${String(i.pos || "").toUpperCase()}')">
+          <td class="py-2 px-3 font-bold">${i.no || "—"}${i.truncated ? "*" : ""}</td>
+          <td class="py-2 px-3">${i.dest || "—"}</td>
+          <td class="py-2 px-3 font-bold text-red-700">${i.pos || "—"}</td>
+          <td class="py-2 px-3">${i.imp || "—"}</td>
+          <td class="py-2 px-3">${i.pcs || "—"}</td>
+          <td class="py-2 px-3">${i.qty || "—"}</td>
+          <td class="py-2 px-3 font-semibold">${i.un || "—"}</td>
+          <td class="py-2 px-3">${i.cls || "—"}</td>
+          <td class="py-2 px-3">${i.pg || "—"}</td>
+          <td class="py-2 px-3">${i.sub || "—"}</td>
+          <td class="py-2 px-3 font-bold text-red-700">${i.drill || "Pas de drill code"}</td>
+          <td class="py-2 px-3 font-bold text-amber-700">${i.cao || "—"}</td>
+          <td class="py-2 px-3">${i.awb || "—"}</td>
+          <td class="py-2 px-3 font-sans">${i.psn || "—"}${i.truncated ? ' <span class="text-amber-700 text-[10px] font-semibold">(tronquée)</span>' : ""}</td>
+        </tr>
+      `).join("") : `<tr><td colspan="14" class="py-4 px-3 text-center text-slate-500 font-sans">Aucune marchandise dangereuse transcrite.</td></tr>`;
+
+      const oslBody = document.getElementById("full-osl-tbody");
+      const osl = currentNotoc.otherSpecialLoad || [];
+      oslBody.innerHTML = osl.length > 0 ? osl.map(i => `
+        <tr class="hover:bg-slate-50 cursor-pointer" onclick="selectPosition('${String(i.pos || "").toUpperCase()}')">
+          <td class="py-2 px-3 font-bold">${i.no || "—"}</td>
+          <td class="py-2 px-3">${i.dest || "—"}</td>
+          <td class="py-2 px-3 font-bold text-orange-700">${i.pos || "—"}</td>
+          <td class="py-2 px-3">${i.imp || "—"}</td>
+          <td class="py-2 px-3">${i.pcs || "—"}</td>
+          <td class="py-2 px-3">${i.qty || "—"}</td>
+          <td class="py-2 px-3">${i.info || "—"}</td>
+          <td class="py-2 px-3 text-slate-500">Pas de drill code</td>
+        </tr>
+      `).join("") : `<tr><td colspan="8" class="py-4 px-3 text-center text-slate-500 font-sans">Aucun chargement spécial transcrit.</td></tr>`;
+
+      document.getElementById("full-si-box").textContent = currentNotoc.si || `TOTAL T.I. : ${currentNotoc.totalTi || "—"}`;
+      document.getElementById("full-dgsl-box").innerHTML = (currentNotoc.dgslSettings || []).length > 0
+        ? currentNotoc.dgslSettings.map(s => `<div>${s}</div>`).join("")
+        : `<span class="text-slate-400">Aucun</span>`;
+      document.getElementById("full-ovp-box").innerHTML = (currentNotoc.ovp || []).length > 0
+        ? currentNotoc.ovp.map(o => `<div>${o}</div>`).join("")
+        : `<span class="text-slate-400">Aucun</span>`;
+    }
+
+    // =========================================================================
+    // 8. INITIALISATION DES ÉVÉNEMENTS
+    // =========================================================================
+    window.addEventListener("DOMContentLoaded", async () => {
+      try {
+        await openDB();
+        savedDocs = await dbGetAll();
+        renderSavedDocs();
+      } catch (e) {
+        savedDocs = [];
+      }
+
+      const fileInput = document.getElementById("file-import-input");
+      const photoInput = document.getElementById("photo-capture-input");
+      const dropZone = document.getElementById("drop-zone");
+
+      fileInput.addEventListener("change", (e) => {
+        addFiles(e.target.files, "document");
+        e.target.value = "";
+      });
+
+      photoInput.addEventListener("change", (e) => {
+        addFiles(e.target.files, "photo");
+        e.target.value = "";
+      });
+
+      dropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropZone.classList.add("drop-active");
+      });
+      dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drop-active"));
+      dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("drop-active");
+        if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files, "document");
+      });
+    });
+  </script>
+</body>
+</html>
